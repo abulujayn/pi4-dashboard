@@ -1,0 +1,2 @@
+SUBSYSTEM=="spidev", KERNEL=="spidev0.0", KERNELS=="fe204000.spi", SECLABEL{selinux}="system_u:object_r:pi4_oled_device_t:s0"
+SUBSYSTEM=="gpio", KERNEL=="gpiochip*", KERNELS=="fe200000.gpio", SECLABEL{selinux}="system_u:object_r:pi4_oled_device_t:s0"

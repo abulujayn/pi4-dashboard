@@ -1,0 +1,82 @@
+# Pi 4 OLED status panel
+
+Go ARM64 application for Waveshare's [1.3inch OLED HAT](https://www.waveshare.com/wiki/1.3inch_OLED_HAT), SKU 13890. It expects the factory four-wire SPI configuration, a 128×64 SH1106 and the Raspberry Pi BCM header controller. Kernel spidev manages chip select.
+
+| Signal | BCM line |
+|---|---|
+| SCLK / MOSI / CE0 | 11 / 10 / 8 |
+| DC / reset | 24 / 25 |
+| Up / down / left / right / center | 6 / 19 / 5 / 26 / 13 |
+| KEY1 / KEY2 / KEY3 | 21 / 20 / 16 |
+
+Up, left and KEY1 go back. Down, right and KEY2 advance. Center and KEY3 return home. Pages wrap. Inputs request internal pull-ups and use 40 ms debounce. Metrics refresh every second.
+
+## Build and exercise the entry point
+
+Run from this directory as hydro.
+
+~~~sh
+podman build -t localhost/pi4-panel .
+podman run --rm --network none --read-only --cap-drop all localhost/pi4-panel -fake -keys down,right,key2,key3,up,center
+~~~
+
+The build runs the Go tests. Simulation prints each page and a checksum of the same framebuffer used by the driver. It uses fixed sample values unless given -live-metrics.
+
+## Check the live interfaces
+
+~~~sh
+ls -lZ /dev/spidev* /dev/gpiochip*
+ls -l /sys/bus/gpio/devices/
+cat /sys/class/thermal/thermal_zone0/type
+findmnt -T / -o SOURCE,FSTYPE
+findmnt -T . -o SOURCE,FSTYPE
+~~~
+
+On pi4 the header controller resolves to fe200000.gpio/gpiochip0. The second chip belongs to the firmware expander. SPI0 CE0 is /dev/spidev0.0, bound using a transient driver override. Recheck the binding and device path after reboot. Existing device ACLs grant hydro access.
+
+## Run with hardware
+
+From this workspace, run ./run-panel.sh as hydro. It creates a detached container named pi4-panel with the dedicated SELinux process type. To stop it, run podman stop pi4-panel. To resume that container, use podman start pi4-panel. It has no autostart or timeout.
+
+The container gets two devices and four read-only metric mounts. The thermal source is the verified cpu-thermal zone. The empty disk-probe directory is on the same Btrfs filesystem as the Pi root. Disk usage is allocated filesystem space as a percentage of total blocks. Memory is (MemTotal minus MemAvailable) divided by MemTotal. Missing metrics display UNAVAILABLE.
+
+## Display orientation
+
+The Pi launcher selects 180° for this mounting orientation. To start a new container at 0°, use `PANEL_ROTATION=0 ./run-panel.sh`. The Go entry point accepts `-rotation 0` or `-rotation 180` and defaults to 0°. Rotation affects the display pixels only.
+
+The original container is saved as pi4-panel-before-rotation. To restore it, stop the new panel, rename it to a free name, rename pi4-panel-before-rotation to pi4-panel, and run `podman start pi4-panel`.
+
+## SELinux installation and rollback
+
+The installed policy uses Fedora's container-selinux base container template under a dedicated process name. The pi4_oled_device_t label applies to the two HAT device nodes. The driver requests the eight buttons, DC and reset lines. Linux grants access at GPIO chip granularity. SELinux filters the ioctl commands; it cannot constrain the GPIO offsets inside a line request.
+
+To reproduce on this pi4 after verifying the two hardware parent paths above:
+
+~~~sh
+sudo semodule -i selinux/pi4_oled.cil
+sudo install -m 0644 selinux/99-pi4-oled-label.rules /etc/udev/rules.d/99-pi4-oled-label.rules
+sudo udevadm control --reload-rules
+sudo chcon -t pi4_oled_device_t /dev/spidev0.0 /dev/gpiochip0
+ls -Z /dev/spidev0.0 /dev/gpiochip*
+./run-panel.sh
+~~~
+
+The udev rule matches each device's hardware parent for future add events. On this boot a synthetic change event left the existing labels untouched, so the install commands explicitly label the current nodes. Future device recreation has not been physically tested.
+
+To remove only the panel container, label rule and policy:
+
+~~~sh
+podman stop pi4-panel
+podman rm pi4-panel
+sudo rm /etc/udev/rules.d/99-pi4-oled-label.rules
+sudo udevadm control --reload-rules
+sudo restorecon -v /dev/spidev0.0 /dev/gpiochip0
+ls -Z /dev/spidev0.0 /dev/gpiochip0
+sudo semodule -r pi4_oled
+~~~
+
+On this installation the original node types were usb_device_t for SPI and gpio_device_t for GPIO. Verify these after restorecon and before removing the module. This rollback leaves the pre-existing ACL rule and SPI configuration in place.
+
+## Physical check
+
+Look for PI4 at upper left, 1/4 at upper right, UPTIME above a duration, and UP/DOWN  CENTER HOME at the bottom. Press KEY2 once. The page should change to 2/4, CPU TEMP, with a temperature in C (or UNAVAILABLE). Press the joystick center to return to UPTIME. If the output is blank, clipped, inverted or rotated, report what you see. The board's solder configuration and panel orientation require physical confirmation.

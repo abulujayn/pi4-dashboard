@@ -1,0 +1,21 @@
+; Base domain from the installed container-selinux base_container.cil.
+(block pi4_oled
+(type process)
+(type socket)
+(roletype system_r process)
+(typeattributeset domain (process ))
+(typeattributeset container_domain (process ))
+(typeattributeset svirt_sandbox_domain (process ))
+(typeattributeset mcs_constrained_type (process ))
+(typeattributeset file_type (socket ))
+(allow process socket (sock_file (create open getattr setattr read write rename link unlink ioctl lock append)))
+(allow process proc_type (file (getattr open read)))
+(allow process cpu_online_t (file (getattr open read)))
+(allow container_runtime_t process (key (create link read search setattr view write)))
+)
+
+(type pi4_oled_device_t)
+(typeattributeset device_node (pi4_oled_device_t))
+(roletype object_r pi4_oled_device_t)
+(allow pi4_oled.process pi4_oled_device_t (chr_file (open getattr read write ioctl)))
+(allowx pi4_oled.process pi4_oled_device_t (ioctl chr_file (0x6b01 0x6b03 0x6b04 0xb403 0xb408 0xb409)))
