@@ -40,6 +40,14 @@ From this workspace, run ./run-panel.sh as hydro. It creates a detached containe
 
 The container gets two devices and four read-only metric mounts. The thermal source is the verified cpu-thermal zone. The empty disk-probe directory is on the same Btrfs filesystem as the Pi root. Disk usage is allocated filesystem space as a percentage of total blocks. Memory is (MemTotal minus MemAvailable) divided by MemTotal. Missing metrics display UNAVAILABLE.
 
+## Display timeout and wake
+
+The OLED enters SH1106 display-off mode after 60 seconds without a new, debounced press. The panel continues reading the buttons and suspends framebuffer writes. A fresh press wakes the same page. Release it and press again to navigate. Holding a key does not keep the panel awake or repeatedly trigger navigation.
+
+Set `PANEL_TIMEOUT=2m ./run-panel.sh` when creating a container to choose another positive duration. The equivalent Go option is `-timeout 2m`. Joystick directions follow the viewing orientation. Numbered buttons retain their printed identities.
+
+To check it physically, return to UPTIME with a center press, release it, then wait just over 60 seconds. The screen should go dark. Tap KEY2 once to wake on UPTIME, release it, then tap KEY2 again for CPU TEMP. For rollback, the previous 180° container is saved as pi4-panel-before-timeout.
+
 ## Display orientation
 
 The Pi launcher selects 180° for this mounting orientation. To start a new container at 0°, use `PANEL_ROTATION=0 ./run-panel.sh`. The Go entry point accepts `-rotation 0` or `-rotation 180` and defaults to 0°. Rotation affects the display pixels only.

@@ -76,13 +76,19 @@ func run() error {
 	spi := flag.String("spi", "/dev/panel-spi", "SPI0 CE0 device")
 	chip := flag.String("gpio", "/dev/panel-gpio", "BCM header GPIO chip")
 	rotation := flag.Int("rotation", 0, "display rotation in degrees (0 or 180)")
+	timeout := flag.Duration("timeout", time.Minute, "display inactivity timeout")
 	flag.Parse()
+	if *timeout <= 0 {
+		return fmt.Errorf("timeout must be positive")
+	}
 	if *rotation != 0 && *rotation != 180 {
 		return fmt.Errorf("rotation must be 0 or 180 degrees")
 	}
-	page := 0
+	now := time.Now()
+	c := controls{rotation: *rotation, timeout: *timeout, lastActivity: now}
 	draw := func() ([1024]byte, string) {
 		value := ""
+		page := c.page
 		if *fake && !*live {
 			value = []string{"1D 02H 03M", "45.5 C", "37% USED", "18% USED"}[page]
 		} else {
@@ -99,16 +105,30 @@ func run() error {
 		show()
 		if *script != "" {
 			for _, k := range strings.Split(*script, ",") {
-				valid := false
-				for _, name := range keys {
-					if k == name {
-						valid = true
+				if k == "idle" {
+					now = now.Add(c.timeout)
+					c.scan(now, 0)
+					fmt.Println("DISPLAY OFF")
+					continue
+				}
+				var mask byte
+				for _, name := range strings.Split(k, "+") {
+					found := false
+					for i, key := range keys {
+						if name == key {
+							mask |= 1 << i
+							found = true
+							break
+						}
+					}
+					if !found {
+						return fmt.Errorf("unknown input %q", name)
 					}
 				}
-				if !valid {
-					return fmt.Errorf("unknown input %q", k)
+				for _, sample := range []byte{mask, mask, 0, 0} {
+					now = now.Add(50 * time.Millisecond)
+					c.scan(now, sample)
 				}
-				page = navigate(page, k)
 				show()
 			}
 		}
@@ -124,11 +144,31 @@ func run() error {
 	defer signal.Stop(stop)
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
-	var candidate, stable byte
-	var changed, refresh time.Time
+	var refresh time.Time
+	c.lastActivity = time.Now()
 	for {
 		now := time.Now()
-		if !now.Before(refresh) {
+		mask, err := h.buttons()
+		if err != nil {
+			return err
+		}
+		wasAsleep := c.asleep
+		redraw := c.scan(now, mask)
+		if wasAsleep != c.asleep {
+			command := byte(0xaf)
+			if c.asleep {
+				command = 0xae
+			}
+			if err := h.send(false, []byte{command}); err != nil {
+				return err
+			}
+			if c.asleep {
+				fmt.Println("display asleep")
+			} else {
+				fmt.Println("display awake")
+			}
+		}
+		if !c.asleep && (redraw || !now.Before(refresh)) {
 			buf, _ := draw()
 			if err := h.display(buf); err != nil {
 				return err
@@ -139,24 +179,6 @@ func run() error {
 		case <-stop:
 			return nil
 		case <-tick.C:
-		}
-		mask, e := h.buttons()
-		if e != nil {
-			return e
-		}
-		if mask != candidate {
-			candidate = mask
-			changed = time.Now()
-		} else if mask != stable && time.Since(changed) >= 40*time.Millisecond {
-			pressed := mask &^ stable
-			stable = mask
-			for i, key := range keys {
-				if pressed&(1<<i) != 0 {
-					page = navigate(page, key)
-					refresh = time.Time{}
-					break
-				}
-			}
 		}
 	}
 }
