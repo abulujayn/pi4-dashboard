@@ -85,7 +85,7 @@ func run() error {
 		return fmt.Errorf("rotation must be 0 or 180 degrees")
 	}
 	now := time.Now()
-	c := controls{rotation: *rotation, timeout: *timeout, lastActivity: now}
+	c := controls{timeout: *timeout, lastActivity: now}
 	draw := func() ([1024]byte, string) {
 		value := ""
 		page := c.page

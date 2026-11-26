@@ -3,18 +3,11 @@ package main
 import "time"
 
 type controls struct {
-	page, rotation        int
+	page                  int
 	timeout               time.Duration
 	lastActivity, changed time.Time
 	asleep, untilRelease  bool
 	candidate, stable     byte
-}
-
-func viewerKey(index, rotation int) string {
-	if rotation == 180 && index < 4 {
-		index ^= 1
-	}
-	return keys[index]
 }
 
 // scan accepts raw active-high presses after the GPIO polarity conversion.
@@ -40,7 +33,7 @@ func (c *controls) scan(now time.Time, mask byte) (redraw bool) {
 			}
 			for i := range keys {
 				if pressed&(1<<i) != 0 {
-					key := viewerKey(i, c.rotation)
+					key := keys[i]
 					c.page = navigate(c.page, key)
 					return true
 				}

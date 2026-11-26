@@ -44,7 +44,7 @@ The container gets two devices and four read-only metric mounts. The thermal sou
 
 The OLED enters SH1106 display-off mode after 60 seconds without a new, debounced press. The panel continues reading the buttons and suspends framebuffer writes. A fresh press wakes the same page. Release it and press again to navigate. Holding a key does not keep the panel awake or repeatedly trigger navigation.
 
-Set `PANEL_TIMEOUT=2m ./run-panel.sh` when creating a container to choose another positive duration. The equivalent Go option is `-timeout 2m`. Joystick directions follow the viewing orientation. Numbered buttons retain their printed identities.
+Set `PANEL_TIMEOUT=2m ./run-panel.sh` when creating a container to choose another positive duration. The equivalent Go option is `-timeout 2m`. On the mounted Pi with the 180° display, BCM 6/19/5/26 correspond to viewer up/down/left/right. Display rotation affects only the pixels. Numbered buttons retain their printed identities.
 
 To check it physically, return to UPTIME with a center press, release it, then wait just over 60 seconds. The screen should go dark. Tap KEY2 once to wake on UPTIME, release it, then tap KEY2 again for CPU TEMP. For rollback, the previous 180° container is saved as pi4-panel-before-timeout.
 
