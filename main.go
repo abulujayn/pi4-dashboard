@@ -69,6 +69,10 @@ func metric(page int) string {
 	return "UNAVAILABLE"
 }
 
+func clockText(now time.Time) string {
+	return now.Format("02/01/06 15:04")
+}
+
 func run() error {
 	fake := flag.Bool("fake", false, "simulate inputs and display using fixed samples")
 	script := flag.String("keys", "", "comma-separated simulated presses")
@@ -86,7 +90,7 @@ func run() error {
 	}
 	now := time.Now()
 	c := controls{timeout: *timeout, lastActivity: now}
-	draw := func() ([1024]byte, string) {
+	draw := func(now time.Time) ([1024]byte, string) {
 		value := ""
 		page := c.page
 		if *fake && !*live {
@@ -94,14 +98,15 @@ func run() error {
 		} else {
 			value = metric(page)
 		}
-		buf := frame(page, value)
+		clock := clockText(now)
+		buf := frame(page, value, clock)
 		if *rotation == 180 {
 			buf = rotate180(buf)
 		}
-		return buf, fmt.Sprintf("PI4 %d/4 | %s | %s", page+1, titles[page], value)
+		return buf, fmt.Sprintf("PI4 %d/4 | %s | %s | %s", page+1, titles[page], value, clock)
 	}
 	if *fake {
-		show := func() { buf, s := draw(); fmt.Printf("%s | frame %x\n", s, checksum(buf)) }
+		show := func() { buf, s := draw(now); fmt.Printf("%s | frame %x\n", s, checksum(buf)) }
 		show()
 		if *script != "" {
 			for _, k := range strings.Split(*script, ",") {
@@ -169,7 +174,7 @@ func run() error {
 			}
 		}
 		if !c.asleep && (redraw || !now.Before(refresh)) {
-			buf, _ := draw()
+			buf, _ := draw(now)
 			if err := h.display(buf); err != nil {
 				return err
 			}

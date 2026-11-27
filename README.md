@@ -9,7 +9,7 @@ Go ARM64 application for Waveshare's [1.3inch OLED HAT](https://www.waveshare.co
 | Up / down / left / right / center | 6 / 19 / 5 / 26 / 13 |
 | KEY1 / KEY2 / KEY3 | 21 / 20 / 16 |
 
-Up, left and KEY1 go back. Down, right and KEY2 advance. Center and KEY3 return home. Pages wrap. Inputs request internal pull-ups and use 40 ms debounce. Metrics refresh every second.
+Up, left and KEY1 go back. Down, right and KEY2 advance. Center and KEY3 return home. Pages wrap. Inputs request internal pull-ups and use 40 ms debounce. Metrics refresh every second. The top row on every page shows the Pi’s local date and 24-hour time (DD/MM/YY HH:MM). The launcher passes the host timezone to the container, including daylight saving.
 
 ## Build and exercise the entry point
 
@@ -20,7 +20,7 @@ podman build -t localhost/pi4-panel .
 podman run --rm --network none --read-only --cap-drop all localhost/pi4-panel -fake -keys down,right,key2,key3,up,center
 ~~~
 
-The build runs the Go tests. Simulation prints each page and a checksum of the same framebuffer used by the driver. It uses fixed sample values unless given -live-metrics.
+The build runs the Go tests. Simulation prints each page and a checksum of the same framebuffer used by the driver. It uses fixed sample metrics unless given -live-metrics; the clock starts at the current local time.
 
 ## Check the live interfaces
 
@@ -104,4 +104,4 @@ On this installation the original node types were usb_device_t for SPI and gpio_
 
 ## Physical check
 
-Look for PI4 at upper left, 1/4 at upper right, UPTIME above a duration, and UP/DOWN  CENTER HOME at the bottom. Press KEY2 once. The page should change to 2/4, CPU TEMP, with a temperature in C (or UNAVAILABLE). Press the joystick center to return to UPTIME. If the output is blank, clipped, inverted or rotated, report what you see. The board's solder configuration and panel orientation require physical confirmation.
+Look for PI4 at upper left, the date and time between PI4 and 1/4, UPTIME above a duration, and UP/DOWN  CENTER HOME at the bottom. Press KEY2 once. The page should change to 2/4, CPU TEMP, with a temperature in C (or UNAVAILABLE). Press the joystick center to return to UPTIME. If the output is blank, clipped, inverted or rotated, report what you see. The board's solder configuration and panel orientation require physical confirmation.

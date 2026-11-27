@@ -16,7 +16,7 @@ case "${1:-}" in
 esac
 test -r "$spi" && test -w "$spi" && test -r "$gpio" && test -w "$gpio" ||
     { echo "HAT device permissions unavailable" >&2; exit 1; }
-exec podman run "$@" --network none --read-only --cap-drop all \
+exec podman run "$@" --network none --tz=local --read-only --cap-drop all \
     --security-opt no-new-privileges --security-opt label=type:pi4_oled.process \
     --device "$spi:/dev/panel-spi:rw" --device "$gpio:/dev/panel-gpio:rw" \
     -v /proc/uptime:/host/uptime:ro -v /proc/meminfo:/host/meminfo:ro \
