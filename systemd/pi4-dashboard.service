@@ -1,0 +1,15 @@
+[Unit]
+Description=Pi4 OLED dashboard (rootless Podman)
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Projects/pi4-dashboard
+ExecStart=%h/Projects/pi4-dashboard/run-panel.sh --foreground
+ExecStop=-/usr/bin/podman stop --time 8 pi4-panel-boot
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=25
+
+[Install]
+WantedBy=default.target

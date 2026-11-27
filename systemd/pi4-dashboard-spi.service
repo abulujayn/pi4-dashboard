@@ -1,0 +1,11 @@
+[Unit]
+Description=Bind the Pi4 OLED HAT SPI device
+After=systemd-modules-load.service systemd-udev-trigger.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/pi4-dashboard-spi
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

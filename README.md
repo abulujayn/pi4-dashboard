@@ -32,13 +32,30 @@ findmnt -T / -o SOURCE,FSTYPE
 findmnt -T . -o SOURCE,FSTYPE
 ~~~
 
-On pi4 the header controller resolves to fe200000.gpio/gpiochip0. The second chip belongs to the firmware expander. SPI0 CE0 is /dev/spidev0.0, bound using a transient driver override. Recheck the binding and device path after reboot. Existing device ACLs grant hydro access.
+On pi4 the header controller resolves to fe200000.gpio/gpiochip0. The second chip belongs to the firmware expander. SPI0 CE0 is /dev/spidev0.0. The boot service below reapplies the device-specific driver binding after each boot. Existing device ACLs grant hydro access.
 
 ## Run with hardware
 
-From this workspace, run ./run-panel.sh as hydro. It creates a detached container named pi4-panel with the dedicated SELinux process type. To stop it, run podman stop pi4-panel. To resume that container, use podman start pi4-panel. It has no autostart or timeout.
+From this workspace, run ./run-panel.sh as hydro. It creates a detached container named pi4-panel with the dedicated SELinux process type. To stop it, run podman stop pi4-panel. To resume that container, use podman start pi4-panel. This manual container has no autostart.
 
 The container gets two devices and four read-only metric mounts. The thermal source is the verified cpu-thermal zone. The empty disk-probe directory is on the same Btrfs filesystem as the Pi root. Disk usage is allocated filesystem space as a percentage of total blocks. Memory is (MemTotal minus MemAvailable) divided by MemTotal. Missing metrics display UNAVAILABLE.
+
+## Start the dashboard at boot on pi4
+
+The installed system unit `pi4-dashboard-spi.service` binds only the OLED's
+SPI0 CE0 endpoint. The existing udev rules provide its SELinux label and hydro
+ACL. The separate user unit `pi4-dashboard.service` runs the existing
+`localhost/pi4-panel` image as hydro, using the same confined launcher,
+rotation and timeout as the manual installation. It retries startup if the
+device is not ready yet. User lingering keeps the manager running without login.
+
+Inspect with `systemctl status pi4-dashboard-spi.service` and
+`systemctl --user status pi4-dashboard.service`. Stop the user service before
+running the manual container; the two must not open the HAT concurrently.
+To disable boot startup, run `systemctl --user disable --now pi4-dashboard.service`
+and `sudo systemctl disable pi4-dashboard-spi.service`. This leaves the current
+SPI binding and device rules alone. Do not disable lingering if other user
+services depend on it.
 
 ## Display timeout and wake
 

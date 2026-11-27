@@ -9,7 +9,14 @@ for d in /sys/bus/gpio/devices/gpiochip*; do
     esac
 done
 test -c "$spi" && test -c "$gpio" || { echo "HAT devices unavailable" >&2; exit 1; }
-exec podman run -d --name pi4-panel --network none --read-only --cap-drop all \
+case "${1:-}" in
+    '') set -- -d --name pi4-panel ;;
+    --foreground) set -- --rm --name pi4-panel-boot ;;
+    *) echo "Usage: $0 [--foreground]" >&2; exit 2 ;;
+esac
+test -r "$spi" && test -w "$spi" && test -r "$gpio" && test -w "$gpio" ||
+    { echo "HAT device permissions unavailable" >&2; exit 1; }
+exec podman run "$@" --network none --read-only --cap-drop all \
     --security-opt no-new-privileges --security-opt label=type:pi4_oled.process \
     --device "$spi:/dev/panel-spi:rw" --device "$gpio:/dev/panel-gpio:rw" \
     -v /proc/uptime:/host/uptime:ro -v /proc/meminfo:/host/meminfo:ro \

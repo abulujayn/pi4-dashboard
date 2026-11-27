@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+device=/sys/bus/spi/devices/spi0.0
+expected=/sys/devices/platform/soc/fe204000.spi/spi_master/spi0/spi0.0
+test "$(readlink -f "$device")" = "$expected"
+test "$(cat "$device/modalias")" = spi:spidev
+if test -L "$device/driver"; then
+    test "$(basename "$(readlink -f "$device/driver")")" = spidev
+else
+    override=$(cat "$device/driver_override")
+    case "$override" in ''|'(null)'|spidev) ;; *) exit 1 ;; esac
+    /usr/sbin/modprobe spidev
+    printf '%s\n' spidev > "$device/driver_override"
+    printf '%s\n' spi0.0 > /sys/bus/spi/drivers/spidev/bind
+fi
+/usr/bin/udevadm settle --timeout=15
+test -c /dev/spidev0.0
