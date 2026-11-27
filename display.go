@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"math/bits"
+	"time"
 )
 
 func checksum(b [1024]byte) uint32 { return crc32.ChecksumIEEE(b[:]) }
@@ -14,7 +15,7 @@ var glyph = map[rune][5]byte{
 	'0': {62, 81, 73, 69, 62}, '1': {0, 66, 127, 64, 0}, '2': {98, 81, 73, 73, 70}, '3': {34, 65, 73, 73, 54}, '4': {24, 20, 18, 127, 16}, '5': {39, 69, 69, 69, 57}, '6': {60, 74, 73, 73, 48}, '7': {1, 113, 9, 5, 3}, '8': {54, 73, 73, 73, 54}, '9': {6, 73, 73, 41, 30}, '%': {99, 19, 8, 100, 99}, '/': {32, 16, 8, 4, 2}, '.': {0, 96, 96, 0, 0}, '-': {8, 8, 8, 8, 8}, ':': {0, 0, 36, 0, 0},
 }
 
-func frame(page int, value, clock string) (b [1024]byte) {
+func frame(page int, value string, now time.Time) (b [1024]byte) {
 	text := func(x, y, s int, str string) {
 		for _, c := range str {
 			for col, bits := range glyph[c] {
@@ -35,12 +36,22 @@ func frame(page int, value, clock string) (b [1024]byte) {
 			x += 6 * s
 		}
 	}
+	centered := func(y, s int, str string) {
+		width := (6*len(str) - 1) * s
+		text((128-width)/2, y, s, str)
+	}
 	text(2, 2, 1, "PI4")
-	text(22, 2, 1, clock)
-	text(108, 2, 1, fmt.Sprintf("%d/4", page+1))
+	text(108, 2, 1, fmt.Sprintf("%d/%d", page+1, len(titles)))
 	for i := 0; i < 128; i++ {
 		b[128+i] |= 1 << 4
 	}
+	if page == clockPage {
+		centered(2, 1, titles[page])
+		centered(19, 4, now.Format("15:04"))
+		centered(49, 2, clockDate(now))
+		return
+	}
+	text(22, 2, 1, clockText(now))
 	text(2, 17, 1, titles[page])
 	scale := 2
 	if len(value)*12 > 126 {

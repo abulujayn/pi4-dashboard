@@ -11,15 +11,18 @@ import (
 	"time"
 )
 
-var titles = []string{"UPTIME", "CPU TEMP", "MEMORY", "DISK"}
+const clockPage = 4
+
+var titles = [...]string{"UPTIME", "CPU TEMP", "MEMORY", "DISK", clockPage: "CLOCK"}
+var sampleMetrics = [clockPage]string{"1D 02H 03M", "45.5 C", "37% USED", "18% USED"}
 var keys = []string{"up", "down", "left", "right", "center", "key1", "key2", "key3"}
 
 func navigate(page int, key string) int {
 	switch key {
 	case "down", "right", "key2":
-		return (page + 1) % 4
+		return (page + 1) % len(titles)
 	case "up", "left", "key1":
-		return (page + 3) % 4
+		return (page + len(titles) - 1) % len(titles)
 	case "center", "key3":
 		return 0
 	}
@@ -73,6 +76,10 @@ func clockText(now time.Time) string {
 	return now.Format("02/01/06 15:04")
 }
 
+func clockDate(now time.Time) string {
+	return now.Format("02/01/2006")
+}
+
 func run() error {
 	fake := flag.Bool("fake", false, "simulate inputs and display using fixed samples")
 	script := flag.String("keys", "", "comma-separated simulated presses")
@@ -93,17 +100,21 @@ func run() error {
 	draw := func(now time.Time) ([1024]byte, string) {
 		value := ""
 		page := c.page
-		if *fake && !*live {
-			value = []string{"1D 02H 03M", "45.5 C", "37% USED", "18% USED"}[page]
+		if page == clockPage {
+			value = fmt.Sprintf("%s | %s", now.Format("15:04"), clockDate(now))
+		} else if *fake && !*live {
+			value = sampleMetrics[page]
 		} else {
 			value = metric(page)
 		}
-		clock := clockText(now)
-		buf := frame(page, value, clock)
+		buf := frame(page, value, now)
 		if *rotation == 180 {
 			buf = rotate180(buf)
 		}
-		return buf, fmt.Sprintf("PI4 %d/4 | %s | %s | %s", page+1, titles[page], value, clock)
+		if page != clockPage {
+			value += " | " + clockText(now)
+		}
+		return buf, fmt.Sprintf("PI4 %d/%d | %s | %s", page+1, len(titles), titles[page], value)
 	}
 	if *fake {
 		show := func() { buf, s := draw(now); fmt.Printf("%s | frame %x\n", s, checksum(buf)) }

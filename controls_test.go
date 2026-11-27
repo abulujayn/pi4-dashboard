@@ -51,7 +51,7 @@ func TestNavigationAndInactivity(t *testing.T) {
 
 func TestRawJoystickNavigation(t *testing.T) {
 	// Raw mask order follows the BCM line request in openPanel.
-	for i, want := range []int{3, 1, 3, 1} {
+	for i, want := range []int{clockPage, 1, clockPage, 1} {
 		now := time.Unix(0, 0)
 		c := controls{timeout: time.Minute, lastActivity: now}
 		c.scan(now, 1<<i)
