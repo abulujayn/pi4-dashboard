@@ -99,6 +99,15 @@ func drawNoticeText(b *[1024]byte, x, y int, face noticeFace, str string) {
 }
 
 func overlayFrame(c *controls) (b [1024]byte, description string) {
+	if c.flashPhase != 0 {
+		if c.flashPhase%2 == 1 {
+			for i := range b {
+				b[i] = 0xff
+			}
+			return b, "ALERT FLASH ON"
+		}
+		return b, "ALERT FLASH OFF"
+	}
 	text := font(&b)
 	if c.notice != nil {
 		face := c.notice.face

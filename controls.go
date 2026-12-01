@@ -3,9 +3,11 @@ package main
 import "time"
 
 const (
-	defaultNotificationSeconds = 10
+	defaultNotificationSeconds = 30
 	minNotificationSeconds     = 2
 	maxNotificationSeconds     = 30
+	notificationFlashPhases    = 6 // three on/off pulses
+	notificationFlashStep      = 220 * time.Millisecond
 	settingsChord              = 1<<5 | 1<<7 // KEY1 + KEY3
 )
 
@@ -20,6 +22,8 @@ type controls struct {
 	notice              *notification
 	noticeStarted       time.Time
 	noticeDeadline      time.Time
+	flashPhase          int
+	flashDeadline       time.Time
 	returnAsleep        bool
 	notificationSeconds int
 	settings            bool
@@ -34,6 +38,12 @@ func (c *controls) durationSeconds() int {
 
 // Start the countdown only after the frame has reached the display backend.
 func (c *controls) noticePresented(now time.Time) {
+	if c.flashPhase != 0 {
+		if c.flashDeadline.IsZero() {
+			c.flashDeadline = now.Add(notificationFlashStep)
+		}
+		return
+	}
 	if c.notice != nil && c.noticeDeadline.IsZero() {
 		c.noticeDeadline = now.Add(time.Duration(c.durationSeconds()) * time.Second)
 	}
@@ -62,6 +72,14 @@ func (c *controls) scan(now time.Time, mask byte) bool {
 		if mask == 0 {
 			c.untilRelease = false
 		}
+	}
+	if c.flashPhase != 0 {
+		if c.flashDeadline.IsZero() || now.Before(c.flashDeadline) {
+			return false
+		}
+		c.flashPhase = (c.flashPhase + 1) % (notificationFlashPhases + 1)
+		c.flashDeadline = time.Time{}
+		return true
 	}
 	if c.notice != nil {
 		dismissed := pressed != 0 && !c.untilRelease
@@ -121,6 +139,7 @@ func (c *controls) scan(now time.Time, mask byte) bool {
 	}
 	if c.nextNotice() {
 		c.noticeStarted, c.returnAsleep = now, c.asleep
+		c.flashPhase = 1
 		c.asleep = false
 		return true
 	}

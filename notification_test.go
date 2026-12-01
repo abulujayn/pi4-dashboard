@@ -19,6 +19,37 @@ func item(text string) notification {
 	return n
 }
 
+func finishFlash(t *testing.T, c *controls, now time.Time) time.Time {
+	t.Helper()
+	for phase := 1; phase <= notificationFlashPhases; phase++ {
+		if c.flashPhase != phase || !c.noticeDeadline.IsZero() {
+			t.Fatalf("unexpected flash or notice timing at phase %d", phase)
+		}
+		b, _ := overlayFrame(c)
+		want := byte(0)
+		if phase%2 == 1 {
+			want = 0xff
+		}
+		for _, v := range b {
+			if v != want {
+				t.Fatalf("incorrect flash frame at phase %d", phase)
+			}
+		}
+		c.noticePresented(now)
+		if c.scan(now.Add(notificationFlashStep-time.Nanosecond), 0) {
+			t.Fatal("flash changed early")
+		}
+		now = now.Add(notificationFlashStep)
+		if !c.scan(now, 0) {
+			t.Fatal("did not redraw after flash phase")
+		}
+	}
+	if c.flashPhase != 0 || !c.noticeDeadline.IsZero() {
+		t.Fatal("alert countdown started before text was presented")
+	}
+	return now
+}
+
 func TestNotificationQueueAndSleep(t *testing.T) {
 	now := sampleTime
 	inbox := make(chan notification, 3)
@@ -29,30 +60,36 @@ func TestNotificationQueueAndSleep(t *testing.T) {
 		t.Fatal("did not wake to first notification")
 	}
 	inbox <- item("second")
+	now = finishFlash(t, &c, now)
 	c.scan(now.Add(20*time.Second), 0)
 	if c.notice.lines[0] != "FIRST" {
 		t.Fatal("unpresented notice timed out")
 	}
 	now = now.Add(20 * time.Second)
 	c.noticePresented(now)
-	c.scan(now.Add(10*time.Second-time.Nanosecond), 0)
+	c.scan(now.Add(30*time.Second-time.Nanosecond), 0)
 	if c.notice.lines[0] != "FIRST" {
 		t.Fatal("first notice did not get full duration")
 	}
-	now = now.Add(10 * time.Second)
+	now = now.Add(30 * time.Second)
 	c.scan(now, 0)
-	if c.asleep || c.notice.lines[0] != "SECOND" {
-		t.Fatal("queue did not display second notice without sleeping")
+	if c.asleep || c.notice.lines[0] != "SECOND" || c.flashPhase != 0 {
+		t.Fatal("queue did not display second notice directly")
 	}
 	c.noticePresented(now)
-	c.scan(now.Add(10*time.Second-time.Nanosecond), 0)
+	c.scan(now.Add(30*time.Second-time.Nanosecond), 0)
 	if c.notice == nil {
 		t.Fatal("second notice did not get full duration")
 	}
-	c.scan(now.Add(10*time.Second), 0)
+	now = now.Add(30*time.Second)
+	c.scan(now, 0)
 	if !c.asleep || c.page != 2 || c.notice != nil {
 		t.Fatal("did not restore previous sleep/page")
 	}
+	inbox <- item("third")
+	now = now.Add(time.Second)
+	c.scan(now, 0)
+	finishFlash(t, &c, now)
 }
 
 func TestNotificationDismissPreservesPageAndConsumesKey(t *testing.T) {
@@ -63,6 +100,7 @@ func TestNotificationDismissPreservesPageAndConsumesKey(t *testing.T) {
 		inbox <- item("one")
 		inbox <- item("two")
 		c.scan(now, 0)
+		now = finishFlash(t, &c, now)
 		c.noticePresented(now)
 		mask := byte(1 << i)
 		c.scan(now, mask)
@@ -76,7 +114,7 @@ func TestNotificationDismissPreservesPageAndConsumesKey(t *testing.T) {
 		if c.notice == nil || c.notice.lines[0] != "TWO" {
 			t.Fatal("held key dismissed second notice")
 		}
-		now = now.Add(10 * time.Second)
+		now = now.Add(30 * time.Second)
 		c.scan(now, mask)
 		if c.asleep || c.page != 3 || c.notice != nil {
 			t.Fatal("awake page not restored")
@@ -102,20 +140,20 @@ func TestDurationSliderAndPersistence(t *testing.T) {
 		}
 	}
 	press(settingsChord)
-	if !c.settings || c.durationSeconds() != 10 {
+	if !c.settings || c.durationSeconds() != 30 {
 		t.Fatal("slider did not open at default")
 	}
 	a, _ := overlayFrame(&c)
-	press(1 << 3)
+	press(1 << 2)
 	b, _ := overlayFrame(&c)
-	if a == b || c.durationSeconds() != 11 {
+	if a == b || c.durationSeconds() != 29 {
 		t.Fatal("slider did not update")
 	}
 	dir := t.TempDir()
 	if err := saveNotificationDuration(dir, c.durationSeconds()); err != nil {
 		t.Fatal(err)
 	}
-	if got := loadNotificationDuration(dir); got != 11 {
+	if got := loadNotificationDuration(dir); got != 29 {
 		t.Fatalf("reloaded duration %d", got)
 	}
 	press(1 << 4)
@@ -221,7 +259,7 @@ func TestNotificationLayoutAndCountdown(t *testing.T) {
 	c.notice = &msg
 	c.noticePresented(sampleTime)
 	for i, want := range []int{124, 62, 0} {
-		if got := c.countdownWidth(sampleTime.Add(time.Duration(i) * 5 * time.Second)); got != want {
+		if got := c.countdownWidth(sampleTime.Add(time.Duration(i) * 15 * time.Second)); got != want {
 			t.Errorf("countdown at step %d = %d, want %d", i, got, want)
 		}
 	}

@@ -20,7 +20,7 @@ def wait_for(container, fragment, timeout=5):
             if fragment in line:
                 stamp, _ = line.split(" ", 1)
                 return datetime.fromisoformat(stamp)
-        time.sleep(0.15)
+        time.sleep(0.25)
     raise AssertionError(f"not in dashboard output: {fragment!r}\n" + "\n".join(lines))
 
 
@@ -44,21 +44,26 @@ def main():
             first_show = wait_for(
                 container, "NOTIFICATION | KEEP THE SCREEN AWAKE FOR QUEUED ALERTS | PI4-DASHBOARD/MAIN",
             )
+            first_flash = wait_for(container, "ALERT FLASH ON")
             wake = wait_for(container, "display awake")
-            second_show = wait_for(container, "NOTIFICATION | SECOND DEMO", 12)
-            assert (second_show - wake).total_seconds() >= 9.98
-            assert first_sleep < first_show <= wake < second_show
-            limit = time.monotonic() + 13
+            second_show = wait_for(container, "NOTIFICATION | SECOND DEMO", 33)
+            assert (second_show - first_show).total_seconds() >= 29.98
+            assert first_sleep < first_flash <= wake < first_show < second_show
+            assert (first_show - wake).total_seconds() >= 1.30
+            limit = time.monotonic() + 33
             while time.monotonic() < limit:
                 output = podman("logs", "--timestamps", container)
                 sleep = [row for row in output.splitlines() if "display asleep" in row]
                 if len(sleep) == 2:
                     second_sleep = datetime.fromisoformat(sleep[-1].split(" ", 1)[0])
-                    assert (second_sleep - second_show).total_seconds() >= 9.98
-                    assert output.count("NOTIFICATION |") == 2
-                    print("PASS: private socket, FIFO, full 10 seconds each, wake, and return to sleep")
+                    assert (second_sleep - second_show).total_seconds() >= 29.98
+                    sequence = [line.split(" ", 1)[1].split(" | ")[0]
+                                for line in output.splitlines()
+                                if "ALERT FLASH " in line or "NOTIFICATION |" in line]
+                    assert sequence == ["ALERT FLASH ON", "ALERT FLASH OFF"] * 3 + ["NOTIFICATION"] * 2
+                    print("PASS: three flashes only at queue start, FIFO, full 30 seconds each, and return to sleep")
                     return
-                time.sleep(0.15)
+                time.sleep(0.25)
             raise AssertionError("did not return to sleep")
         finally:
             subprocess.run(["podman", "rm", "-f", container], check=True, stdout=subprocess.DEVNULL)
