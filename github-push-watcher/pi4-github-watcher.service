@@ -1,0 +1,10 @@
+[Unit]
+Description=Send GitHub push commits to the Pi4 OLED dashboard
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/.local/libexec/pi4-github-watcher/watch.py
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+UMask=0077
+NoNewPrivileges=true
+TimeoutStartSec=120

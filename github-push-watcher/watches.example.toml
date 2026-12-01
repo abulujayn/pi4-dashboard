@@ -1,0 +1,6 @@
+# Use "gh" for the existing GitHub CLI login (required for private repos).
+auth = "none"
+
+[[watch]]
+repo = "example-owner/example-repo"
+branch = "main"

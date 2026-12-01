@@ -157,3 +157,5 @@ centered. Put secondary details in the compact optional footer
 to keep the main message short and readable. A thin bar at the bottom drains
 over the active message's display time and resets for the next message. Only
 the bar's OLED page is refreshed while it counts down.
+
+For real GitHub push alerts, see the [configurable push watcher](github-push-watcher/README.md).
