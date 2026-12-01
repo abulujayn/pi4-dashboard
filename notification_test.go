@@ -284,4 +284,20 @@ func TestLongNotificationUsesIntermediateGlyphs(t *testing.T) {
 	if got := strings.Join(msg.lines, " "); got != "KEEP THE SCREEN AWAKE FOR QUEUED ALERTS" {
 		t.Fatal("long headline did not preserve whole words:", got)
 	}
+	b, _ := overlayFrame(&controls{notice: &msg})
+	y := (bodyWithFooter - msg.face.blockHeight(len(msg.lines))) / 2
+	for range msg.lines[:len(msg.lines)-1] {
+		y += msg.face.height
+		for row := y; row < y+2; row++ {
+			for x := range 128 {
+				if b[row/8*128+x]&(1<<(row%8)) != 0 {
+					t.Fatalf("expected two blank pixel rows between lines; row %d not blank", row)
+				}
+			}
+		}
+		y += 2
+	}
+	if y+msg.face.height >= footerY {
+		t.Fatal("headline should leave a blank row above the footer")
+	}
 }
