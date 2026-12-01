@@ -260,7 +260,7 @@ func TestNotificationFooterLayout(t *testing.T) {
 			t.Fatal("footer did not change frame")
 		}
 		var want [1024]byte
-		centeredNoticeText(&want, footerY, footerFace, msg.footer)
+		drawNoticeText(&want, 2, footerY, footerFace, msg.footer)
 		for x := range 128 {
 			if b[768+x]&0xf8 != want[768+x] {
 				t.Fatalf("footer clipped or mixed with body at column %d", x)
@@ -299,5 +299,38 @@ func TestLongNotificationUsesIntermediateGlyphs(t *testing.T) {
 	}
 	if y+msg.face.height >= footerY {
 		t.Fatal("headline should leave a blank row above the footer")
+	}
+}
+
+func TestNotificationAlignment(t *testing.T) {
+	for _, raw := range []string{"Keep the screen awake for queued alerts\tpi4-dashboard/main", "Ping\tpi4"} {
+		msg := item(raw)
+		b, _ := overlayFrame(&controls{notice: &msg})
+		firstInk := func(y, height int) int {
+			for x := range 128 {
+				for row := y; row < y+height; row++ {
+					if b[row/8*128+x]&(1<<(row%8)) != 0 {
+						return x
+					}
+				}
+			}
+			return -1
+		}
+		check := func(y int, face noticeFace, line string) {
+			t.Helper()
+			want := 2
+			if len(msg.lines) == 1 {
+				want = (128 - face.textWidth(len(line))) / 2
+			}
+			if got := firstInk(y, face.height); got != want {
+				t.Errorf("%q starts at %d, want %d", line, got, want)
+			}
+		}
+		y := (bodyWithFooter - msg.face.blockHeight(len(msg.lines))) / 2
+		for _, line := range msg.lines {
+			check(y, msg.face, line)
+			y += msg.face.height + msg.face.lineGap
+		}
+		check(footerY, footerFace, msg.footer)
 	}
 }

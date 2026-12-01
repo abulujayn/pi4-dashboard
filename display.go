@@ -78,8 +78,7 @@ func frame(page int, value string, now time.Time) (b [1024]byte) {
 
 // Sample bitmap glyphs at the destination pixel centres for the intermediate
 // headline size and the shorter footer. Draw only when presenting a notice.
-func centeredNoticeText(b *[1024]byte, y int, face noticeFace, str string) {
-	x := (128 - face.textWidth(len(str))) / 2
+func drawNoticeText(b *[1024]byte, x, y int, face noticeFace, str string) {
 	for _, c := range str {
 		g := glyph[c]
 		for dx := range face.width {
@@ -103,17 +102,24 @@ func overlayFrame(c *controls) (b [1024]byte, description string) {
 	text := font(&b)
 	if c.notice != nil {
 		face := c.notice.face
+		draw := func(y int, face noticeFace, line string) {
+			x := 2
+			if len(c.notice.lines) == 1 {
+				x = (128 - face.textWidth(len(line))) / 2
+			}
+			drawNoticeText(&b, x, y, face, line)
+		}
 		height := face.blockHeight(len(c.notice.lines))
 		bodyHeight := noticeBodyHeight
 		description := "NOTIFICATION | " + strings.Join(c.notice.lines, " ")
 		if footer := c.notice.footer; footer != "" {
 			bodyHeight = bodyWithFooter
-			centeredNoticeText(&b, footerY, footerFace, footer)
+			draw(footerY, footerFace, footer)
 			description += " | " + footer
 		}
 		y := (bodyHeight - height) / 2
 		for _, line := range c.notice.lines {
-			centeredNoticeText(&b, y, face, line)
+			draw(y, face, line)
 			y += face.height + face.lineGap
 		}
 		page, bar := countdownPage(countdownPixels, 0)
