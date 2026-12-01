@@ -168,6 +168,7 @@ func run() error {
 		return nil
 	}
 	setPower := func(on bool) error { return nil }
+	drawBar := func(page int, data []byte) error { return nil }
 	if !*fake {
 		h, err := openPanel(*spi, *chip)
 		if err != nil {
@@ -175,6 +176,7 @@ func run() error {
 		}
 		defer h.close()
 		buttons = h.buttons
+		drawBar = h.displayPage
 		drawOutput = func(buf [1024]byte, _ string) error { return h.display(buf) }
 		setPower = func(on bool) error {
 			command := byte(0xae)
@@ -198,6 +200,7 @@ func run() error {
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
 	var refresh time.Time
+	lastBar := countdownPixels
 	c.lastActivity = time.Now()
 	for {
 		now := time.Now()
@@ -224,6 +227,16 @@ func run() error {
 				return err
 			}
 			refresh = now.Add(time.Second)
+			lastBar = countdownPixels
+		} else if c.notice != nil {
+			width := c.countdownWidth(now)
+			if width != lastBar {
+				page, bar := countdownPage(width, *rotation)
+				if err := drawBar(page, bar[:]); err != nil {
+					return err
+				}
+				lastBar = width
+			}
 		}
 		if wasAsleep && !c.asleep {
 			// Stage the new framebuffer before waking to avoid flashing old pixels.

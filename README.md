@@ -145,3 +145,8 @@ podman run --rm --network none --read-only -v "$state:/notify:Z" \
 # In a second shell, use the same directory path printed by echo "$state":
 ./examples/notify.py --socket /path/to/state/notify.sock 'First' 'Second'
 ~~~
+
+Notifications use a full-screen message with no heading or footer. Shorter
+messages use larger glyphs; long ones keep the smaller font so they fit. A thin
+bar at the bottom drains over the active message's display time and resets for
+the next message. Only the bar's OLED page is refreshed while it counts down.

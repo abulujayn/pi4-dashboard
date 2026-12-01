@@ -125,12 +125,15 @@ func openPanel(spiPath, chipPath string) (p *panel, err error) {
 	}
 	return h, nil
 }
+func (p *panel) displayPage(page int, data []byte) error {
+	if e := p.send(false, []byte{0xb0 + byte(page), 2, 0x10}); e != nil {
+		return e
+	}
+	return p.send(true, data)
+}
 func (p *panel) display(buf [1024]byte) error {
 	for page := 0; page < 8; page++ {
-		if e := p.send(false, []byte{0xb0 + byte(page), 2, 0x10}); e != nil {
-			return e
-		}
-		if e := p.send(true, buf[128*page:128*(page+1)]); e != nil {
+		if e := p.displayPage(page, buf[128*page:128*(page+1)]); e != nil {
 			return e
 		}
 	}

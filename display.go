@@ -78,16 +78,21 @@ func frame(page int, value string, now time.Time) (b [1024]byte) {
 
 func overlayFrame(c *controls) (b [1024]byte, description string) {
 	text := font(&b)
+	if c.notice != nil {
+		scale := c.notice.scale
+		height := len(c.notice.lines)*7*scale + (len(c.notice.lines)-1)*3
+		y := (60 - height) / 2
+		for _, line := range c.notice.lines {
+			x := (128 - (6*len(line)-1)*scale) / 2
+			text(x, y, scale, line)
+			y += 7*scale + 3
+		}
+		page, bar := countdownPage(countdownPixels, 0)
+		copy(b[128*page:], bar[:])
+		return b, "NOTIFICATION | " + strings.Join(c.notice.lines, " ")
+	}
 	for x := 0; x < 128; x++ {
 		b[128+x] |= 1 << 4
-	}
-	if c.notice != nil {
-		text(2, 2, 1, "NOTIFICATION")
-		for i, line := range c.notice.lines {
-			text(1, 16+9*i, 1, line)
-		}
-		text(2, 55, 1, "ANY KEY TO DISMISS")
-		return b, "NOTIFICATION | " + strings.Join(c.notice.lines, " ")
 	}
 	text(2, 2, 1, "NOTIFY SETTINGS")
 	seconds := c.durationSeconds()
@@ -102,6 +107,32 @@ func overlayFrame(c *controls) (b [1024]byte, description string) {
 	}
 	text(2, 55, 1, "LEFT/RIGHT   OK BACK")
 	return b, fmt.Sprintf("NOTIFY SETTINGS | %d S", seconds)
+}
+
+const countdownPixels = 124
+
+func (c *controls) countdownWidth(now time.Time) int {
+	if c.noticeDeadline.IsZero() {
+		return countdownPixels
+	}
+	left := c.noticeDeadline.Sub(now)
+	duration := time.Duration(c.durationSeconds()) * time.Second
+	return int(min(countdownPixels, (max(0, left)*countdownPixels+duration-1)/duration))
+}
+
+// Logical rows 62–63 occupy one SH1106 page, also after a 180° rotation.
+func countdownPage(width, rotation int) (page int, b [128]byte) {
+	for i := 2; i < 2+width; i++ {
+		if rotation == 180 {
+			b[127-i] = 0x03
+		} else {
+			b[i] = 0xc0
+		}
+	}
+	if rotation == 180 {
+		return 0, b
+	}
+	return 7, b
 }
 
 // Each byte holds eight vertical pixels. Reversing both the byte order

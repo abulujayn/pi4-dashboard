@@ -172,7 +172,7 @@ func TestNotificationSocketAcceptanceAndBackpressure(t *testing.T) {
 		t.Fatal("queue silently accepted overflow:", got)
 	}
 	for i := 0; i < queueSize; i++ {
-		if got, want := (<-inbox).lines[0], fmt.Sprintf("MESSAGE %d", i); got != want {
+		if got, want := strings.Join((<-inbox).lines, " "), fmt.Sprintf("MESSAGE %d", i); got != want {
 			t.Fatalf("out of order: %q != %q", got, want)
 		}
 	}
@@ -191,6 +191,48 @@ func TestNotificationWrapping(t *testing.T) {
 	for r := rune('!'); r <= '~'; r++ {
 		if _, ok := glyph[[]rune(strings.ToUpper(string(r)))[0]]; !ok {
 			t.Errorf("accepted character %q is not drawable", r)
+		}
+	}
+}
+
+func TestNotificationLayoutAndCountdown(t *testing.T) {
+	for _, tc := range []struct {
+		text  string
+		scale int
+	}{
+		{"Ping", 3}, {"ONE TWO THREE FOUR FIVE SIX", 2}, {strings.Repeat("X", 84), 1},
+	} {
+		msg := item(tc.text)
+		if msg.scale != tc.scale {
+			t.Fatalf("scale for %q = %d, want %d", tc.text, msg.scale, tc.scale)
+		}
+		c := controls{notice: &msg}
+		frame, _ := overlayFrame(&c)
+		_, bar := countdownPage(countdownPixels, 0)
+		if [128]byte(frame[896:]) != bar {
+			t.Fatal("bottom page contains anything other than countdown")
+		}
+		if tc.scale == 3 && [128]byte(frame[:128]) != ([128]byte{}) {
+			t.Fatal("short notification has an unexpected heading")
+		}
+	}
+	c := controls{}
+	msg := item("Timer")
+	c.notice = &msg
+	c.noticePresented(sampleTime)
+	for i, want := range []int{124, 62, 0} {
+		if got := c.countdownWidth(sampleTime.Add(time.Duration(i) * 5 * time.Second)); got != want {
+			t.Errorf("countdown at step %d = %d, want %d", i, got, want)
+		}
+	}
+	for n := 0; n <= countdownPixels; n++ {
+		page, data := countdownPage(n, 0)
+		var b [1024]byte
+		copy(b[128*page:], data[:])
+		rotated := rotate180(b)
+		gotPage, gotData := countdownPage(n, 180)
+		if gotPage != 0 || gotData != [128]byte(rotated[:128]) {
+			t.Fatalf("partial countdown doesn't match rotated full frame at width %d", n)
 		}
 	}
 }

@@ -21,7 +21,22 @@ const (
 	socketName          = "notify.sock"
 )
 
-type notification struct{ lines []string }
+type notification struct {
+	lines []string
+	scale int
+}
+
+func wrapNotification(text string, columns int) (lines []string) {
+	for len(text) > columns {
+		end := columns
+		if i := strings.LastIndexByte(text[:end+1], ' '); i > 0 {
+			end = i
+		}
+		lines = append(lines, text[:end])
+		text = strings.TrimLeft(text[end:], " ")
+	}
+	return append(lines, text)
+}
 
 // Render ASCII without leaking control sequences or silently clipping a message.
 func parseNotification(raw string) (notification, error) {
@@ -37,20 +52,16 @@ func parseNotification(raw string) (notification, error) {
 	if text == "" {
 		return notification{}, errors.New("empty message")
 	}
-	var out notification
-	for len(text) > notificationColumns {
-		end := notificationColumns
-		if i := strings.LastIndexByte(text[:end+1], ' '); i > 0 {
-			end = i
-		}
-		out.lines = append(out.lines, text[:end])
-		text = strings.TrimLeft(text[end:], " ")
-	}
-	out.lines = append(out.lines, text)
-	if len(out.lines) > notificationRows {
+	lines := wrapNotification(text, notificationColumns)
+	if len(lines) > notificationRows {
 		return notification{}, errors.New("message does not fit four lines")
 	}
-	return out, nil
+	for _, layout := range []struct{ scale, columns, rows int }{{3, 7, 2}, {2, 10, 3}} {
+		if large := wrapNotification(text, layout.columns); len(large) <= layout.rows {
+			return notification{large, layout.scale}, nil
+		}
+	}
+	return notification{lines, 1}, nil
 }
 
 func serveNotification(conn net.Conn, inbox chan<- notification) {
