@@ -105,3 +105,43 @@ On this installation the original node types were usb_device_t for SPI and gpio_
 ## Physical check
 
 Look for PI4 at upper left, the date and time between PI4 and 1/5, UPTIME above a duration, and UP/DOWN  CENTER HOME at the bottom. Press KEY2 once. The page should change to 2/5, CPU TEMP, with a temperature in C (or UNAVAILABLE). Press the joystick center to return to UPTIME. If the output is blank, clipped, inverted or rotated, report what you see. The board's solder configuration and panel orientation require physical confirmation.
+
+## OLED notifications
+
+A local process running as the dashboard's Unix user can send a message to
+the dashboard's private Unix socket. The container still has no network
+access. From this checkout, an example separate sender is:
+
+~~~sh
+./examples/notify.py 'First notification' 'Second notification'
+~~~
+
+The sender enqueues both immediately; it does not need to wait between
+messages. The dashboard accepts one printable ASCII line (up to 84 bytes
+before the newline, as long as it fits four 21-character lines) per stream
+connection at `${XDG_STATE_HOME:-$HOME/.local/state}/pi4-dashboard/notify.sock`.
+A sender should read the one-line reply: `OK` means queued; `ERR ...` means
+not accepted. Up to 32 messages can wait behind the displayed notification.
+The queue is in memory and is cleared when the dashboard restarts.
+Messages are rendered uppercase and are not written to the live service log.
+
+A notification wakes the OLED if it was asleep. Each message gets the full
+display time (10 seconds by default) unless you press any button to dismiss it.
+A dismissal advances the queue without moving the underlying dashboard page.
+When the queue drains, the OLED goes back to sleep if it was asleep, or returns
+to its previous page with its prior idle time remaining.
+
+Hold **KEY1 and KEY3 together** until **NOTIFY SETTINGS** opens.
+Left/right (or KEY1/KEY2) adjust the duration slider from 2 to 30 seconds,
+in one-second steps. Press the joystick centre or KEY3 to return. The setting
+is saved in the private dashboard state directory and survives a restart.
+
+For a hardware-free check using the same queue, renderer and timer:
+
+~~~sh
+state=$(mktemp -d)
+podman run --rm --network none --read-only -v "$state:/notify:Z" \
+  localhost/pi4-panel -fake -serve -timeout 2s -notify-dir /notify
+# In a second shell, use the same directory path printed by echo "$state":
+./examples/notify.py --socket /path/to/state/notify.sock 'First' 'Second'
+~~~

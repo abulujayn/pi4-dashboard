@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Exercise a built Podman image end-to-end without opening the OLED."""
+from datetime import datetime
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+
+
+def podman(*args):
+    return subprocess.check_output(["podman", *args], text=True)
+
+
+def wait_for(container, fragment, timeout=5):
+    limit = time.monotonic() + timeout
+    while time.monotonic() < limit:
+        lines = podman("logs", "--timestamps", container).splitlines()
+        for line in lines:
+            if fragment in line:
+                stamp, _ = line.split(" ", 1)
+                return datetime.fromisoformat(stamp)
+        time.sleep(0.15)
+    raise AssertionError(f"not in dashboard output: {fragment!r}\n" + "\n".join(lines))
+
+
+def main():
+    image = sys.argv[1] if len(sys.argv) == 2 else "localhost/pi4-panel"
+    with tempfile.TemporaryDirectory(prefix="oled-test-") as tmp:
+        container = podman(
+            "run", "-d", "--network", "none", "--read-only", "--cap-drop", "all",
+            "--security-opt", "no-new-privileges", "--security-opt", "label=type:pi4_oled.process",
+            "-v", f"{tmp}:/notify:Z", image,
+            "-fake", "-serve", "-timeout", "400ms", "-notify-dir", "/notify",
+        ).strip()
+        try:
+            first_sleep = wait_for(container, "display asleep")
+            subprocess.run([
+                sys.executable, str(Path(__file__).with_name("notify.py")),
+                "--socket", f"{tmp}/notify.sock", "First demo", "Second demo",
+            ], check=True)
+            first_show = wait_for(container, "NOTIFICATION | FIRST DEMO")
+            wake = wait_for(container, "display awake")
+            second_show = wait_for(container, "NOTIFICATION | SECOND DEMO", 12)
+            assert (second_show - wake).total_seconds() >= 9.98
+            assert first_sleep < first_show <= wake < second_show
+            limit = time.monotonic() + 13
+            while time.monotonic() < limit:
+                output = podman("logs", "--timestamps", container)
+                sleep = [row for row in output.splitlines() if "display asleep" in row]
+                if len(sleep) == 2:
+                    second_sleep = datetime.fromisoformat(sleep[-1].split(" ", 1)[0])
+                    assert (second_sleep - second_show).total_seconds() >= 9.98
+                    assert output.count("NOTIFICATION |") == 2
+                    print("PASS: private socket, FIFO, full 10 seconds each, wake, and return to sleep")
+                    return
+                time.sleep(0.15)
+            raise AssertionError("did not return to sleep")
+        finally:
+            subprocess.run(["podman", "rm", "-f", container], check=True, stdout=subprocess.DEVNULL)
+
+
+if __name__ == "__main__":
+    main()
