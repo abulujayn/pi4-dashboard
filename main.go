@@ -199,6 +199,9 @@ func run() error {
 	}
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
+	flashTimer := time.NewTimer(time.Hour)
+	flashTimer.Stop()
+	defer flashTimer.Stop()
 	var refresh time.Time
 	lastBar := countdownPixels
 	c.lastActivity = time.Now()
@@ -246,10 +249,19 @@ func run() error {
 			fmt.Println("display awake")
 		}
 		c.noticePresented(time.Now())
+		var flashWake <-chan time.Time
+		if c.flashPhase != 0 {
+			// Wake at the phase boundary rather than rounding up to a GPIO tick.
+			flashTimer.Reset(time.Until(c.flashDeadline))
+			flashWake = flashTimer.C
+		} else {
+			flashTimer.Stop()
+		}
 		select {
 		case <-stop:
 			return nil
 		case <-tick.C:
+		case <-flashWake:
 		}
 	}
 }

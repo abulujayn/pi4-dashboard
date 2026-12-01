@@ -49,7 +49,7 @@ def main():
             second_show = wait_for(container, "NOTIFICATION | SECOND DEMO", 33)
             assert (second_show - first_show).total_seconds() >= 29.98
             assert first_sleep < first_flash <= wake < first_show < second_show
-            assert (first_show - wake).total_seconds() >= 5.02
+            assert (first_show - wake).total_seconds() >= 4.99
             limit = time.monotonic() + 33
             while time.monotonic() < limit:
                 output = podman("logs", "--timestamps", container)
@@ -60,8 +60,14 @@ def main():
                     sequence = [line.split(" ", 1)[1].split(" | ")[0]
                                 for line in output.splitlines()
                                 if "ALERT FLASH " in line or "NOTIFICATION |" in line]
-                    assert sequence == ["ALERT FLASH ON", "ALERT FLASH OFF"] * 14 + ["NOTIFICATION"] * 2
-                    print("PASS: fourteen flashes only at queue start, FIFO, full 30 seconds each, and return to sleep")
+                    assert sequence == ["ALERT FLASH ON", "ALERT FLASH OFF"] * 15 + ["NOTIFICATION"] * 2
+                    flash_on = [datetime.fromisoformat(line.split(" ", 1)[0])
+                                for line in output.splitlines() if "ALERT FLASH ON" in line]
+                    intervals = [(b - a).total_seconds() for a, b in zip(flash_on, flash_on[1:])]
+                    average = sum(intervals) / len(intervals)
+                    assert min(intervals) >= 0.332 and average < 0.360, intervals
+                    print(f"Flash cadence: {average:.3f}s per pulse over {(first_show - first_flash).total_seconds():.2f}s")
+                    print("PASS: fifteen flashes only at queue start, FIFO, full 30 seconds each, and return to sleep")
                     return
                 time.sleep(0.25)
             raise AssertionError("did not return to sleep")
