@@ -101,13 +101,8 @@ func drawNoticeText(b *[1024]byte, x, y int, face noticeFace, str string) {
 func overlayFrame(c *controls) (b [1024]byte, description string) {
 	if c.flashPhase != 0 {
 		if c.flashPhase%2 == 1 {
-			// Blink a 2-pixel border, not the entire panel.
-			for x := range 128 {
-				b[x], b[7*128+x] = 0x03, 0xc0
-			}
-			for page := range 8 {
-				row := b[page*128 : (page+1)*128]
-				row[0], row[1], row[126], row[127] = 0xff, 0xff, 0xff, 0xff
+			for i := range b {
+				b[i] = 0xff
 			}
 			return b, "ALERT FLASH ON"
 		}

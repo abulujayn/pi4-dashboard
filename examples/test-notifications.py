@@ -49,7 +49,7 @@ def main():
             second_show = wait_for(container, "NOTIFICATION | SECOND DEMO", 33)
             assert (second_show - first_show).total_seconds() >= 29.98
             assert first_sleep < first_flash <= wake < first_show < second_show
-            assert (first_show - wake).total_seconds() >= 3.34
+            assert (first_show - wake).total_seconds() >= 2.50
             limit = time.monotonic() + 33
             while time.monotonic() < limit:
                 output = podman("logs", "--timestamps", container)
@@ -65,7 +65,7 @@ def main():
                                 for line in output.splitlines() if "ALERT FLASH ON" in line]
                     intervals = [(b - a).total_seconds() for a, b in zip(flash_on, flash_on[1:])]
                     average = sum(intervals) / len(intervals)
-                    assert min(intervals) >= 0.222 and average < 0.250, intervals
+                    assert min(intervals) >= 0.166 and average < 0.195, intervals
                     print(f"Flash cadence: {average:.3f}s per pulse over {(first_show - first_flash).total_seconds():.2f}s")
                     print("PASS: fifteen flashes only at queue start, FIFO, full 30 seconds each, and return to sleep")
                     return

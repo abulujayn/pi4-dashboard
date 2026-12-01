@@ -30,4 +30,4 @@ exec podman run "$@" --network none --tz=local --read-only --cap-drop all \
     -v /sys/class/thermal/thermal_zone0/temp:/host/temp:ro \
     -v "$PWD/disk-probe:/host/disk:ro,Z" -v "$state:/run/panel-notify:rw,Z" \
     localhost/pi4-panel -rotation "${PANEL_ROTATION:-180}" -timeout "${PANEL_TIMEOUT:-60s}" \
-    -notify-dir /run/panel-notify
+    -alert-flash="${PANEL_ALERT_FLASH:-true}" -notify-dir /run/panel-notify

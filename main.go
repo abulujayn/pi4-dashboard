@@ -85,6 +85,7 @@ func run() error {
 	script := flag.String("keys", "", "comma-separated simulated presses")
 	serve := flag.Bool("serve", false, "run real-time notification loop in simulation")
 	notifyDir := flag.String("notify-dir", "", "private notification socket and settings directory")
+	alertFlash := flag.Bool("alert-flash", true, "flash the OLED before the first alert in a queue")
 	live := flag.Bool("live-metrics", false, "use mounted metrics in simulation")
 	spi := flag.String("spi", "/dev/panel-spi", "SPI0 CE0 device")
 	chip := flag.String("gpio", "/dev/panel-gpio", "BCM header GPIO chip")
@@ -101,7 +102,7 @@ func run() error {
 		return fmt.Errorf("simulation needs -fake -serve -notify-dir for real-time notifications")
 	}
 	now := time.Now()
-	c := controls{timeout: *timeout, lastActivity: now, notificationSeconds: loadNotificationDuration(*notifyDir)}
+	c := controls{timeout: *timeout, lastActivity: now, notificationSeconds: loadNotificationDuration(*notifyDir), flashDisabled: !*alertFlash}
 	draw := func(now time.Time) ([1024]byte, string) {
 		if c.notice != nil || c.settings {
 			buf, desc := overlayFrame(&c)

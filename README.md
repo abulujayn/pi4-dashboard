@@ -129,10 +129,12 @@ not accepted. Up to 32 messages can wait behind the displayed notification.
 The queue is in memory and is cleared when the dashboard restarts.
 Messages are rendered uppercase and are not written to the live service log.
 
-A notification wakes the OLED if it was asleep. A thin border flashes 15
-times over about 3.4 seconds before the first message in each queue. Other
+A notification wakes the OLED if it was asleep. The entire screen flashes 15
+times over about 2.5 seconds before the first message in each queue. Other
 messages appear immediately after the previous one. Each message gets the full display time (30 seconds by default)
-from when its text appears, unless you press a button to dismiss it.
+from when its text appears, unless you press a button to dismiss it. Set
+`PANEL_ALERT_FLASH=false` in the launcher environment to disable flashing
+without disabling alerts.
 A dismissal advances the queue without moving the underlying dashboard page.
 When the queue drains, the OLED goes back to sleep if it was asleep, or returns
 to its previous page with its prior idle time remaining.

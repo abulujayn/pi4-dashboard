@@ -7,7 +7,7 @@ const (
 	minNotificationSeconds     = 2
 	maxNotificationSeconds     = 30
 	notificationFlashPhases    = 30 // fifteen on/off pulses (about five seconds)
-	notificationFlashStep      = 112 * time.Millisecond
+	notificationFlashStep      = 84 * time.Millisecond
 	settingsChord              = 1<<5 | 1<<7 // KEY1 + KEY3
 )
 
@@ -23,6 +23,7 @@ type controls struct {
 	noticeStarted       time.Time
 	noticeDeadline      time.Time
 	flashPhase          int
+	flashDisabled       bool
 	flashDeadline       time.Time
 	returnAsleep        bool
 	notificationSeconds int
@@ -139,7 +140,9 @@ func (c *controls) scan(now time.Time, mask byte) bool {
 	}
 	if c.nextNotice() {
 		c.noticeStarted, c.returnAsleep = now, c.asleep
-		c.flashPhase = 1
+		if !c.flashDisabled {
+			c.flashPhase = 1
+		}
 		c.asleep = false
 		return true
 	}

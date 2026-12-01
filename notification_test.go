@@ -26,12 +26,13 @@ func finishFlash(t *testing.T, c *controls, now time.Time) time.Time {
 			t.Fatalf("unexpected flash or notice timing at phase %d", phase)
 		}
 		b, _ := overlayFrame(c)
-		for y := range 64 {
-			for x := range 128 {
-				want := phase%2 == 1 && (x < 2 || x >= 126 || y < 2 || y >= 62)
-				if got := b[y/8*128+x]&(1<<(y%8)) != 0; got != want {
-					t.Fatalf("incorrect flash pixel at (%d,%d), phase %d", x, y, phase)
-				}
+		want := byte(0)
+		if phase%2 == 1 {
+			want = 0xff
+		}
+		for _, v := range b {
+			if v != want {
+				t.Fatalf("incorrect flash frame at phase %d", phase)
 			}
 		}
 		c.noticePresented(now)
@@ -369,5 +370,18 @@ func TestNotificationAlignment(t *testing.T) {
 			y += msg.face.height + msg.face.lineGap
 		}
 		check(footerY, footerFace, msg.footer)
+	}
+}
+
+func TestNotificationWithoutFlash(t *testing.T) {
+	inbox := make(chan notification, 1)
+	inbox <- item("direct")
+	c := controls{inbox: inbox, timeout: time.Minute, lastActivity: sampleTime, flashDisabled: true}
+	if !c.scan(sampleTime, 0) || c.flashPhase != 0 || c.notice == nil {
+		t.Fatal("with flashing disabled, the notification should appear directly")
+	}
+	c.noticePresented(sampleTime)
+	if got := c.noticeDeadline.Sub(sampleTime); got != 30*time.Second {
+		t.Fatalf("notification duration = %s, want 30s", got)
 	}
 }
