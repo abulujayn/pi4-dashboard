@@ -129,7 +129,7 @@ not accepted. Up to 32 messages can wait behind the displayed notification.
 The queue is in memory and is cleared when the dashboard restarts.
 Messages are rendered uppercase and are not written to the live service log.
 
-A notification wakes the OLED if it was asleep. Three brief flashes precede
+A notification wakes the OLED if it was asleep. Ten brief flashes precede
 the first message in each queue; other messages appear immediately after the
 previous one. Each message gets the full display time (30 seconds by default)
 from when its text appears, unless you press a button to dismiss it.

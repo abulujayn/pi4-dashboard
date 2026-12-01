@@ -42,14 +42,14 @@ def main():
             subprocess.run([*sender, "--footer", "pi4-dashboard/main", "Keep the screen awake for queued alerts"], check=True)
             subprocess.run([*sender, "Second demo"], check=True)
             first_show = wait_for(
-                container, "NOTIFICATION | KEEP THE SCREEN AWAKE FOR QUEUED ALERTS | PI4-DASHBOARD/MAIN",
+                container, "NOTIFICATION | KEEP THE SCREEN AWAKE FOR QUEUED ALERTS | PI4-DASHBOARD/MAIN", 8,
             )
             first_flash = wait_for(container, "ALERT FLASH ON")
             wake = wait_for(container, "display awake")
             second_show = wait_for(container, "NOTIFICATION | SECOND DEMO", 33)
             assert (second_show - first_show).total_seconds() >= 29.98
             assert first_sleep < first_flash <= wake < first_show < second_show
-            assert (first_show - wake).total_seconds() >= 1.30
+            assert (first_show - wake).total_seconds() >= 3.58
             limit = time.monotonic() + 33
             while time.monotonic() < limit:
                 output = podman("logs", "--timestamps", container)
@@ -60,8 +60,8 @@ def main():
                     sequence = [line.split(" ", 1)[1].split(" | ")[0]
                                 for line in output.splitlines()
                                 if "ALERT FLASH " in line or "NOTIFICATION |" in line]
-                    assert sequence == ["ALERT FLASH ON", "ALERT FLASH OFF"] * 3 + ["NOTIFICATION"] * 2
-                    print("PASS: three flashes only at queue start, FIFO, full 30 seconds each, and return to sleep")
+                    assert sequence == ["ALERT FLASH ON", "ALERT FLASH OFF"] * 10 + ["NOTIFICATION"] * 2
+                    print("PASS: ten flashes only at queue start, FIFO, full 30 seconds each, and return to sleep")
                     return
                 time.sleep(0.25)
             raise AssertionError("did not return to sleep")
