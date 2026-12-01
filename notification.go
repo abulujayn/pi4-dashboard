@@ -41,7 +41,7 @@ func (f noticeFace) blockHeight(rows int) int {
 var headlineFaces = [...]noticeFace{
 	{15, 21, 3, 3},
 	{10, 14, 2, 3},
-	{8, 11, 1, 2}, // intermediate size: up to 14 characters by four lines
+	{8, 10, 1, 3}, // intermediate size: up to 14 characters by four lines
 	{5, 7, 1, 3},
 }
 

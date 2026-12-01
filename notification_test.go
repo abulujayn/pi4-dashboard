@@ -278,8 +278,8 @@ func TestNotificationFooterLayout(t *testing.T) {
 
 func TestLongNotificationUsesIntermediateGlyphs(t *testing.T) {
 	msg := item("Keep the screen awake for queued alerts\tpi4-dashboard/main")
-	if msg.face.height != 11 || len(msg.lines) != 4 || footerFace.height != 5 {
-		t.Fatalf("long headline should use four 11-pixel lines with a 5-pixel footer: %+v", msg)
+	if msg.face.height != 10 || len(msg.lines) != 4 || footerFace.height != 5 {
+		t.Fatalf("long headline should use four 10-pixel lines with a 5-pixel footer: %+v", msg)
 	}
 	if got := strings.Join(msg.lines, " "); got != "KEEP THE SCREEN AWAKE FOR QUEUED ALERTS" {
 		t.Fatal("long headline did not preserve whole words:", got)
@@ -288,14 +288,14 @@ func TestLongNotificationUsesIntermediateGlyphs(t *testing.T) {
 	y := (bodyWithFooter - msg.face.blockHeight(len(msg.lines))) / 2
 	for range msg.lines[:len(msg.lines)-1] {
 		y += msg.face.height
-		for row := y; row < y+2; row++ {
+		for row := y; row < y+3; row++ {
 			for x := range 128 {
 				if b[row/8*128+x]&(1<<(row%8)) != 0 {
-					t.Fatalf("expected two blank pixel rows between lines; row %d not blank", row)
+					t.Fatalf("expected three blank pixel rows between lines; row %d not blank", row)
 				}
 			}
 		}
-		y += 2
+		y += 3
 	}
 	if y+msg.face.height >= footerY {
 		t.Fatal("headline should leave a blank row above the footer")
