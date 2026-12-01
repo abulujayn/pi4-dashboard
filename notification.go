@@ -20,15 +20,36 @@ const (
 	footerBytes         = 21
 	wireBytes           = messageBytes + 1 + footerBytes
 	noticeBodyHeight    = 60
-	footerY             = 49
+	footerY             = 51
 	bodyWithFooter      = 48
 	queueSize           = 32
 	socketName          = "notify.sock"
 )
 
+type noticeFace struct {
+	width, height, gap, lineGap int
+}
+
+func (f noticeFace) textWidth(length int) int {
+	return length*(f.width+f.gap) - f.gap
+}
+
+func (f noticeFace) blockHeight(rows int) int {
+	return rows*(f.height+f.lineGap) - f.lineGap
+}
+
+var headlineFaces = [...]noticeFace{
+	{15, 21, 3, 3},
+	{10, 14, 2, 3},
+	{8, 11, 1, 1}, // intermediate size: up to 14 characters by four lines
+	{5, 7, 1, 3},
+}
+
+var footerFace = noticeFace{5, 5, 1, 0}
+
 type notification struct {
 	lines  []string
-	scale  int
+	face   noticeFace
 	footer string
 }
 
@@ -77,12 +98,18 @@ func parseNotification(raw string) (notification, error) {
 	if len(lines) > notificationRows {
 		return notification{}, errors.New("message does not fit four lines")
 	}
-	for _, layout := range []struct{ scale, columns, rows int }{{3, 7, 2}, {2, 10, 3}} {
-		if large := wrapNotification(body, layout.columns); len(large) <= layout.rows {
-			return notification{lines: large, scale: layout.scale, footer: footer}, nil
+	bodyHeight := noticeBodyHeight
+	if hasFooter {
+		bodyHeight = bodyWithFooter
+	}
+	for _, face := range headlineFaces {
+		columns := (128 + face.gap) / (face.width + face.gap)
+		large := wrapNotification(body, columns)
+		if face.blockHeight(len(large)) <= bodyHeight {
+			return notification{lines: large, face: face, footer: footer}, nil
 		}
 	}
-	return notification{lines: lines, scale: 1, footer: footer}, nil
+	return notification{lines: lines, face: headlineFaces[len(headlineFaces)-1], footer: footer}, nil
 }
 
 func serveNotification(conn net.Conn, inbox chan<- notification) {

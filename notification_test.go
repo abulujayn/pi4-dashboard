@@ -197,14 +197,14 @@ func TestNotificationWrapping(t *testing.T) {
 
 func TestNotificationLayoutAndCountdown(t *testing.T) {
 	for _, tc := range []struct {
-		text  string
-		scale int
+		text   string
+		height int
 	}{
-		{"Ping", 3}, {"ONE TWO THREE FOUR FIVE SIX", 2}, {strings.Repeat("X", 84), 1},
+		{"Ping", 21}, {"ONE TWO THREE FOUR FIVE SIX", 14}, {strings.Repeat("X", 84), 7},
 	} {
 		msg := item(tc.text)
-		if msg.scale != tc.scale {
-			t.Fatalf("scale for %q = %d, want %d", tc.text, msg.scale, tc.scale)
+		if msg.face.height != tc.height {
+			t.Fatalf("glyph height for %q = %d, want %d", tc.text, msg.face.height, tc.height)
 		}
 		c := controls{notice: &msg}
 		frame, _ := overlayFrame(&c)
@@ -212,7 +212,7 @@ func TestNotificationLayoutAndCountdown(t *testing.T) {
 		if [128]byte(frame[896:]) != bar {
 			t.Fatal("bottom page contains anything other than countdown")
 		}
-		if tc.scale == 3 && [128]byte(frame[:128]) != ([128]byte{}) {
+		if tc.height == 21 && [128]byte(frame[:128]) != ([128]byte{}) {
 			t.Fatal("short notification has an unexpected heading")
 		}
 	}
@@ -243,7 +243,7 @@ func TestNotificationFooterLayout(t *testing.T) {
 			t.Errorf("accepted invalid layout %q", raw)
 		}
 	}
-	for _, raw := range []string{"3 commits pushed\tpi4-dashboard/main", "ONE TWO THREE FOUR FIVE SIX\ta", strings.Repeat("x", 84) + "\t" + strings.Repeat("x", 21)} {
+	for _, raw := range []string{"3 commits pushed\tpi4-dashboard/main", "Keep the screen awake for queued alerts\tpi4-dashboard/main", "ONE TWO THREE FOUR FIVE SIX\ta", strings.Repeat("x", 84) + "\t" + strings.Repeat("x", 21)} {
 		msg := item(raw)
 		if msg.footer == "" {
 			t.Fatal("missing footer")
@@ -260,9 +260,9 @@ func TestNotificationFooterLayout(t *testing.T) {
 			t.Fatal("footer did not change frame")
 		}
 		var want [1024]byte
-		font(&want)((128-(6*len(msg.footer)-1))/2, footerY, 1, msg.footer)
+		centeredNoticeText(&want, footerY, footerFace, msg.footer)
 		for x := range 128 {
-			if b[768+x]&0xfe != want[768+x] {
+			if b[768+x]&0xf8 != want[768+x] {
 				t.Fatalf("footer clipped or mixed with body at column %d", x)
 			}
 		}
@@ -271,7 +271,17 @@ func TestNotificationFooterLayout(t *testing.T) {
 			t.Fatal("footer overlaps countdown page")
 		}
 	}
-	if msg := item("3 commits pushed\tpi4-dashboard/main"); msg.scale < 2 {
+	if msg := item("3 commits pushed\tpi4-dashboard/main"); msg.face.height < 14 {
 		t.Fatal("GitHub example should have a large headline", msg)
+	}
+}
+
+func TestLongNotificationUsesIntermediateGlyphs(t *testing.T) {
+	msg := item("Keep the screen awake for queued alerts\tpi4-dashboard/main")
+	if msg.face.height != 11 || len(msg.lines) != 4 || footerFace.height != 5 {
+		t.Fatalf("long headline should use four 11-pixel lines with a 5-pixel footer: %+v", msg)
+	}
+	if got := strings.Join(msg.lines, " "); got != "KEEP THE SCREEN AWAKE FOR QUEUED ALERTS" {
+		t.Fatal("long headline did not preserve whole words:", got)
 	}
 }

@@ -151,7 +151,8 @@ podman run --rm --network none --read-only -v "$state:/notify:Z" \
 ~~~
 
 The dashboard adds no heading. Shorter messages use larger glyphs; long
-ones use smaller glyphs to fit. Put secondary details in the optional footer
+ones use an intermediate size before falling back to the smallest font. Put
+secondary details in the compact optional footer
 to keep the main message short and readable. A thin bar at the bottom drains
 over the active message's display time and resets for the next message. Only
 the bar's OLED page is refreshed while it counts down.
