@@ -1,0 +1,196 @@
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func item(text string) notification {
+	n, err := parseNotification(text)
+	if err != nil {
+		panic(err)
+	}
+	return n
+}
+
+func TestNotificationQueueAndSleep(t *testing.T) {
+	now := sampleTime
+	inbox := make(chan notification, 3)
+	c := controls{page: 2, timeout: time.Minute, lastActivity: now.Add(-time.Minute), asleep: true, inbox: inbox}
+	inbox <- item("first")
+	c.scan(now, 0)
+	if c.asleep || c.notice == nil || c.notice.lines[0] != "FIRST" {
+		t.Fatal("did not wake to first notification")
+	}
+	inbox <- item("second")
+	c.scan(now.Add(20*time.Second), 0)
+	if c.notice.lines[0] != "FIRST" {
+		t.Fatal("unpresented notice timed out")
+	}
+	now = now.Add(20 * time.Second)
+	c.noticePresented(now)
+	c.scan(now.Add(10*time.Second-time.Nanosecond), 0)
+	if c.notice.lines[0] != "FIRST" {
+		t.Fatal("first notice did not get full duration")
+	}
+	now = now.Add(10 * time.Second)
+	c.scan(now, 0)
+	if c.asleep || c.notice.lines[0] != "SECOND" {
+		t.Fatal("queue did not display second notice without sleeping")
+	}
+	c.noticePresented(now)
+	c.scan(now.Add(10*time.Second-time.Nanosecond), 0)
+	if c.notice == nil {
+		t.Fatal("second notice did not get full duration")
+	}
+	c.scan(now.Add(10*time.Second), 0)
+	if !c.asleep || c.page != 2 || c.notice != nil {
+		t.Fatal("did not restore previous sleep/page")
+	}
+}
+
+func TestNotificationDismissPreservesPageAndConsumesKey(t *testing.T) {
+	for i := range keys {
+		now := sampleTime
+		inbox := make(chan notification, 2)
+		c := controls{page: 3, timeout: time.Minute, lastActivity: now.Add(-50 * time.Second), inbox: inbox}
+		inbox <- item("one")
+		inbox <- item("two")
+		c.scan(now, 0)
+		c.noticePresented(now)
+		mask := byte(1 << i)
+		c.scan(now, mask)
+		now = now.Add(40 * time.Millisecond)
+		c.scan(now, mask)
+		if c.notice == nil || c.notice.lines[0] != "TWO" {
+			t.Fatalf("key %s did not dismiss first", keys[i])
+		}
+		c.noticePresented(now)
+		c.scan(now.Add(time.Second), mask)
+		if c.notice == nil || c.notice.lines[0] != "TWO" {
+			t.Fatal("held key dismissed second notice")
+		}
+		now = now.Add(10 * time.Second)
+		c.scan(now, mask)
+		if c.asleep || c.page != 3 || c.notice != nil {
+			t.Fatal("awake page not restored")
+		}
+		c.scan(now.Add(9*time.Second), mask)
+		if c.asleep {
+			t.Fatal("idle timer was not paused")
+		}
+		c.scan(now.Add(10*time.Second), mask)
+		if !c.asleep {
+			t.Fatal("remaining idle time was not restored")
+		}
+	}
+}
+
+func TestDurationSliderAndPersistence(t *testing.T) {
+	now := sampleTime
+	c := controls{page: 3, timeout: time.Minute, lastActivity: now}
+	press := func(mask byte) {
+		for _, m := range []byte{mask, mask, 0, 0} {
+			c.scan(now, m)
+			now = now.Add(50 * time.Millisecond)
+		}
+	}
+	press(settingsChord)
+	if !c.settings || c.durationSeconds() != 10 {
+		t.Fatal("slider did not open at default")
+	}
+	a, _ := overlayFrame(&c)
+	press(1 << 3)
+	b, _ := overlayFrame(&c)
+	if a == b || c.durationSeconds() != 11 {
+		t.Fatal("slider did not update")
+	}
+	dir := t.TempDir()
+	if err := saveNotificationDuration(dir, c.durationSeconds()); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadNotificationDuration(dir); got != 11 {
+		t.Fatalf("reloaded duration %d", got)
+	}
+	press(1 << 4)
+	if c.settings || c.page != 3 {
+		t.Fatal("settings did not return to the prior page")
+	}
+}
+
+func TestNotificationSocketAcceptanceAndBackpressure(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	inbox, closeServer, err := listenNotifications(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeServer()
+	if _, cleanup, err := listenNotifications(dir); err == nil {
+		cleanup()
+		t.Fatal("second listener replaced active endpoint")
+	}
+	path := filepath.Join(dir, socketName)
+	st, err := os.Stat(path)
+	if err != nil || st.Mode().Perm() != 0600 {
+		t.Fatalf("endpoint has wrong permissions: %v %v", st, err)
+	}
+	send := func(raw string) string {
+		t.Helper()
+		conn, err := net.DialTimeout("unix", path, time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		conn.SetDeadline(time.Now().Add(time.Second))
+		if _, err := fmt.Fprintln(conn, raw); err != nil {
+			t.Fatal(err)
+		}
+		reply, err := bufio.NewReader(conn).ReadString('\n')
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(reply)
+	}
+	if got := send("A\x1b[2J"); !strings.HasPrefix(got, "ERR ") {
+		t.Fatal("control bytes accepted:", got)
+	}
+	for i := 0; i < queueSize; i++ {
+		if got := send(fmt.Sprintf("Message %d", i)); got != "OK" {
+			t.Fatal("queue rejected item before it was full:", got)
+		}
+	}
+	if got := send("Overflow"); got != "ERR queue full" {
+		t.Fatal("queue silently accepted overflow:", got)
+	}
+	for i := 0; i < queueSize; i++ {
+		if got, want := (<-inbox).lines[0], fmt.Sprintf("MESSAGE %d", i); got != want {
+			t.Fatalf("out of order: %q != %q", got, want)
+		}
+	}
+}
+
+func TestNotificationWrapping(t *testing.T) {
+	for _, text := range []string{"", "   ", "outside: é", strings.Repeat("a", 85), strings.Repeat("A2345678 ", 9)} {
+		if _, err := parseNotification(text); err == nil {
+			t.Fatalf("accepted unsupported or oversized %q", text)
+		}
+	}
+	msg := item(strings.Repeat("x", 84))
+	if len(msg.lines) != 4 || msg.lines[3] != strings.Repeat("X", 21) {
+		t.Fatal("incorrect long-word wrapping:", msg)
+	}
+	for r := rune('!'); r <= '~'; r++ {
+		if _, ok := glyph[[]rune(strings.ToUpper(string(r)))[0]]; !ok {
+			t.Errorf("accepted character %q is not drawable", r)
+		}
+	}
+}

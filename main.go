@@ -83,6 +83,8 @@ func clockDate(now time.Time) string {
 func run() error {
 	fake := flag.Bool("fake", false, "simulate inputs and display using fixed samples")
 	script := flag.String("keys", "", "comma-separated simulated presses")
+	serve := flag.Bool("serve", false, "run real-time notification loop in simulation")
+	notifyDir := flag.String("notify-dir", "", "private notification socket and settings directory")
 	live := flag.Bool("live-metrics", false, "use mounted metrics in simulation")
 	spi := flag.String("spi", "/dev/panel-spi", "SPI0 CE0 device")
 	chip := flag.String("gpio", "/dev/panel-gpio", "BCM header GPIO chip")
@@ -95,9 +97,19 @@ func run() error {
 	if *rotation != 0 && *rotation != 180 {
 		return fmt.Errorf("rotation must be 0 or 180 degrees")
 	}
+	if (*serve && (!*fake || *notifyDir == "" || *script != "")) || (*fake && !*serve && *notifyDir != "") {
+		return fmt.Errorf("simulation needs -fake -serve -notify-dir for real-time notifications")
+	}
 	now := time.Now()
-	c := controls{timeout: *timeout, lastActivity: now}
+	c := controls{timeout: *timeout, lastActivity: now, notificationSeconds: loadNotificationDuration(*notifyDir)}
 	draw := func(now time.Time) ([1024]byte, string) {
+		if c.notice != nil || c.settings {
+			buf, desc := overlayFrame(&c)
+			if *rotation == 180 {
+				buf = rotate180(buf)
+			}
+			return buf, desc
+		}
 		value := ""
 		page := c.page
 		if page == clockPage {
@@ -116,7 +128,7 @@ func run() error {
 		}
 		return buf, fmt.Sprintf("PI4 %d/%d | %s | %s", page+1, len(titles), titles[page], value)
 	}
-	if *fake {
+	if *fake && !*serve {
 		show := func() { buf, s := draw(now); fmt.Printf("%s | frame %x\n", s, checksum(buf)) }
 		show()
 		if *script != "" {
@@ -150,47 +162,77 @@ func run() error {
 		}
 		return nil
 	}
-	h, err := openPanel(*spi, *chip)
-	if err != nil {
-		return err
+	buttons := func() (byte, error) { return 0, nil }
+	drawOutput := func(buf [1024]byte, description string) error {
+		fmt.Printf("%s | frame %x\n", description, checksum(buf))
+		return nil
 	}
-	defer h.close()
+	setPower := func(on bool) error { return nil }
+	if !*fake {
+		h, err := openPanel(*spi, *chip)
+		if err != nil {
+			return err
+		}
+		defer h.close()
+		buttons = h.buttons
+		drawOutput = func(buf [1024]byte, _ string) error { return h.display(buf) }
+		setPower = func(on bool) error {
+			command := byte(0xae)
+			if on {
+				command = 0xaf
+			}
+			return h.send(false, []byte{command})
+		}
+	}
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 	defer signal.Stop(stop)
+	if *notifyDir != "" {
+		inbox, closeListener, err := listenNotifications(*notifyDir)
+		if err != nil {
+			return err
+		}
+		defer closeListener()
+		c.inbox = inbox
+	}
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
 	var refresh time.Time
 	c.lastActivity = time.Now()
 	for {
 		now := time.Now()
-		mask, err := h.buttons()
+		mask, err := buttons()
 		if err != nil {
 			return err
 		}
-		wasAsleep := c.asleep
+		wasAsleep, wasDuration := c.asleep, c.durationSeconds()
 		redraw := c.scan(now, mask)
-		if wasAsleep != c.asleep {
-			command := byte(0xaf)
-			if c.asleep {
-				command = 0xae
-			}
-			if err := h.send(false, []byte{command}); err != nil {
-				return err
-			}
-			if c.asleep {
-				fmt.Println("display asleep")
-			} else {
-				fmt.Println("display awake")
+		if c.durationSeconds() != wasDuration {
+			if err := saveNotificationDuration(*notifyDir, c.durationSeconds()); err != nil {
+				fmt.Fprintln(os.Stderr, "could not save notification setting:", err)
 			}
 		}
-		if !c.asleep && (redraw || !now.Before(refresh)) {
-			buf, _ := draw(now)
-			if err := h.display(buf); err != nil {
+		if !wasAsleep && c.asleep {
+			if err := setPower(false); err != nil {
+				return err
+			}
+			fmt.Println("display asleep")
+		}
+		if !c.asleep && (redraw || c.notice == nil && !c.settings && !now.Before(refresh)) {
+			buf, description := draw(now)
+			if err := drawOutput(buf, description); err != nil {
 				return err
 			}
 			refresh = now.Add(time.Second)
 		}
+		if wasAsleep && !c.asleep {
+			// Stage the new framebuffer before waking to avoid flashing old pixels.
+			if err := setPower(true); err != nil {
+				return err
+			}
+			fmt.Println("display awake")
+		}
+		c.noticePresented(time.Now())
 		select {
 		case <-stop:
 			return nil
@@ -198,6 +240,7 @@ func run() error {
 		}
 	}
 }
+
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
