@@ -26,13 +26,12 @@ func finishFlash(t *testing.T, c *controls, now time.Time) time.Time {
 			t.Fatalf("unexpected flash or notice timing at phase %d", phase)
 		}
 		b, _ := overlayFrame(c)
-		want := byte(0)
-		if phase%2 == 1 {
-			want = 0xff
-		}
-		for _, v := range b {
-			if v != want {
-				t.Fatalf("incorrect flash frame at phase %d", phase)
+		for y := range 64 {
+			for x := range 128 {
+				want := phase%2 == 1 && (x < 2 || x >= 126 || y < 2 || y >= 62)
+				if got := b[y/8*128+x]&(1<<(y%8)) != 0; got != want {
+					t.Fatalf("incorrect flash pixel at (%d,%d), phase %d", x, y, phase)
+				}
 			}
 		}
 		c.noticePresented(now)

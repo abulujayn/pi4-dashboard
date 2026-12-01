@@ -7,7 +7,7 @@ const (
 	minNotificationSeconds     = 2
 	maxNotificationSeconds     = 30
 	notificationFlashPhases    = 30 // fifteen on/off pulses (about five seconds)
-	notificationFlashStep      = 167 * time.Millisecond
+	notificationFlashStep      = 112 * time.Millisecond
 	settingsChord              = 1<<5 | 1<<7 // KEY1 + KEY3
 )
 
