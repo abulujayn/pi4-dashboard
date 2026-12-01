@@ -17,13 +17,19 @@ const (
 	notificationColumns = 21
 	notificationRows    = 4
 	messageBytes        = 84
+	footerBytes         = 21
+	wireBytes           = messageBytes + 1 + footerBytes
+	noticeBodyHeight    = 60
+	footerY             = 49
+	bodyWithFooter      = 48
 	queueSize           = 32
 	socketName          = "notify.sock"
 )
 
 type notification struct {
-	lines []string
-	scale int
+	lines  []string
+	scale  int
+	footer string
 }
 
 func wrapNotification(text string, columns int) (lines []string) {
@@ -38,30 +44,45 @@ func wrapNotification(text string, columns int) (lines []string) {
 	return append(lines, text)
 }
 
-// Render ASCII without leaking control sequences or silently clipping a message.
+// The first TAB separates an optional small footer. No other controls
+// are accepted, and a plain line uses the original full-screen layout.
 func parseNotification(raw string) (notification, error) {
-	if len(raw) > messageBytes {
-		return notification{}, fmt.Errorf("message exceeds %d bytes", messageBytes)
+	body, footer, hasFooter := strings.Cut(raw, "\t")
+	clean := func(s string, limit int) (string, error) {
+		if len(s) > limit {
+			return "", fmt.Errorf("field exceeds %d bytes", limit)
+		}
+		for i := range len(s) {
+			if b := s[i]; b < ' ' || b > '~' {
+				return "", errors.New("use printable ASCII in each field")
+			}
+		}
+		s = strings.ToUpper(strings.Join(strings.Fields(s), " "))
+		if s == "" {
+			return "", errors.New("empty field")
+		}
+		return s, nil
 	}
-	for _, b := range []byte(raw) {
-		if b < ' ' || b > '~' {
-			return notification{}, errors.New("use printable ASCII")
+	body, err := clean(body, messageBytes)
+	if err != nil {
+		return notification{}, fmt.Errorf("message: %w", err)
+	}
+	if hasFooter {
+		footer, err = clean(footer, footerBytes)
+		if err != nil {
+			return notification{}, fmt.Errorf("footer: %w", err)
 		}
 	}
-	text := strings.ToUpper(strings.Join(strings.Fields(raw), " "))
-	if text == "" {
-		return notification{}, errors.New("empty message")
-	}
-	lines := wrapNotification(text, notificationColumns)
+	lines := wrapNotification(body, notificationColumns)
 	if len(lines) > notificationRows {
 		return notification{}, errors.New("message does not fit four lines")
 	}
 	for _, layout := range []struct{ scale, columns, rows int }{{3, 7, 2}, {2, 10, 3}} {
-		if large := wrapNotification(text, layout.columns); len(large) <= layout.rows {
-			return notification{large, layout.scale}, nil
+		if large := wrapNotification(body, layout.columns); len(large) <= layout.rows {
+			return notification{lines: large, scale: layout.scale, footer: footer}, nil
 		}
 	}
-	return notification{lines, 1}, nil
+	return notification{lines: lines, scale: 1, footer: footer}, nil
 }
 
 func serveNotification(conn net.Conn, inbox chan<- notification) {
@@ -69,7 +90,7 @@ func serveNotification(conn net.Conn, inbox chan<- notification) {
 	// A slow sender cannot delay the panel. It can occupy this accept loop
 	// for at most one second, and the message buffer has a fixed bound.
 	_ = conn.SetDeadline(time.Now().Add(time.Second))
-	reader := bufio.NewReaderSize(conn, messageBytes+1)
+	reader := bufio.NewReaderSize(conn, wireBytes+1)
 	line, err := reader.ReadSlice('\n')
 	if err != nil {
 		_, _ = fmt.Fprintln(conn, "ERR send one short newline-terminated message")

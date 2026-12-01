@@ -114,12 +114,16 @@ access. From this checkout, an example separate sender is:
 
 ~~~sh
 ./examples/notify.py 'First notification' 'Second notification'
+./examples/notify.py --footer 'pi4-dashboard/main' '3 commits pushed'
 ~~~
 
 The sender enqueues both immediately; it does not need to wait between
-messages. The dashboard accepts one printable ASCII line (up to 84 bytes
-before the newline, as long as it fits four 21-character lines) per stream
-connection at `${XDG_STATE_HOME:-$HOME/.local/state}/pi4-dashboard/notify.sock`.
+messages. For a plain message, the dashboard accepts one printable ASCII line (up to
+84 bytes before the newline, as long as it fits four 21-character rows) per
+stream connection at `${XDG_STATE_HOME:-$HOME/.local/state}/pi4-dashboard/notify.sock`.
+For optional secondary text, send `MESSAGE<TAB>FOOTER<LF>`. The footer is
+one line of up to 21 printable ASCII bytes; the body has the same limit
+and wraps independently. Without a footer, the body uses the whole area.
 A sender should read the one-line reply: `OK` means queued; `ERR ...` means
 not accepted. Up to 32 messages can wait behind the displayed notification.
 The queue is in memory and is cleared when the dashboard restarts.
@@ -146,7 +150,8 @@ podman run --rm --network none --read-only -v "$state:/notify:Z" \
 ./examples/notify.py --socket /path/to/state/notify.sock 'First' 'Second'
 ~~~
 
-Notifications use a full-screen message with no heading or footer. Shorter
-messages use larger glyphs; long ones keep the smaller font so they fit. A thin
-bar at the bottom drains over the active message's display time and resets for
-the next message. Only the bar's OLED page is refreshed while it counts down.
+The dashboard adds no heading. Shorter messages use larger glyphs; long
+ones use smaller glyphs to fit. Put secondary details in the optional footer
+to keep the main message short and readable. A thin bar at the bottom drains
+over the active message's display time and resets for the next message. Only
+the bar's OLED page is refreshed while it counts down.

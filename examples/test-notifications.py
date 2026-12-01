@@ -35,11 +35,13 @@ def main():
         ).strip()
         try:
             first_sleep = wait_for(container, "display asleep")
-            subprocess.run([
+            sender = [
                 sys.executable, str(Path(__file__).with_name("notify.py")),
-                "--socket", f"{tmp}/notify.sock", "First demo", "Second demo",
-            ], check=True)
-            first_show = wait_for(container, "NOTIFICATION | FIRST DEMO")
+                "--socket", f"{tmp}/notify.sock",
+            ]
+            subprocess.run([*sender, "--footer", "test footer", "First demo"], check=True)
+            subprocess.run([*sender, "Second demo"], check=True)
+            first_show = wait_for(container, "NOTIFICATION | FIRST DEMO | TEST FOOTER")
             wake = wait_for(container, "display awake")
             second_show = wait_for(container, "NOTIFICATION | SECOND DEMO", 12)
             assert (second_show - wake).total_seconds() >= 9.98

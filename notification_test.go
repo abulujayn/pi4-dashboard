@@ -236,3 +236,42 @@ func TestNotificationLayoutAndCountdown(t *testing.T) {
 		}
 	}
 }
+
+func TestNotificationFooterLayout(t *testing.T) {
+	for _, raw := range []string{"body\t", "body\t ", "\tfooter", "body\tfooter\tagain", "body\tinval\x1bid", "body\t" + strings.Repeat("x", 22)} {
+		if _, err := parseNotification(raw); err == nil {
+			t.Errorf("accepted invalid layout %q", raw)
+		}
+	}
+	for _, raw := range []string{"3 commits pushed\tpi4-dashboard/main", "ONE TWO THREE FOUR FIVE SIX\ta", strings.Repeat("x", 84) + "\t" + strings.Repeat("x", 21)} {
+		msg := item(raw)
+		if msg.footer == "" {
+			t.Fatal("missing footer")
+		}
+		c := controls{notice: &msg}
+		b, desc := overlayFrame(&c)
+		if !strings.HasSuffix(desc, " | "+msg.footer) {
+			t.Fatal(desc)
+		}
+		bodyOnly := msg
+		bodyOnly.footer = ""
+		plain, _ := overlayFrame(&controls{notice: &bodyOnly})
+		if b == plain {
+			t.Fatal("footer did not change frame")
+		}
+		var want [1024]byte
+		font(&want)((128-(6*len(msg.footer)-1))/2, footerY, 1, msg.footer)
+		for x := range 128 {
+			if b[768+x]&0xfe != want[768+x] {
+				t.Fatalf("footer clipped or mixed with body at column %d", x)
+			}
+		}
+		_, bar := countdownPage(countdownPixels, 0)
+		if [128]byte(b[896:]) != bar {
+			t.Fatal("footer overlaps countdown page")
+		}
+	}
+	if msg := item("3 commits pushed\tpi4-dashboard/main"); msg.scale < 2 {
+		t.Fatal("GitHub example should have a large headline", msg)
+	}
+}
